@@ -41,6 +41,7 @@ class AuctionServicePaymentTest {
         when(plugin.isEnabled()).thenReturn(true); when(config.instantDeliver()).thenReturn(false);
         buyer = player(buyerId, "buyer"); seller = player(sellerId, "seller");
         bukkit = mockStatic(Bukkit.class);
+        bukkit.when(Bukkit::getPluginManager).thenReturn(mock(org.bukkit.plugin.PluginManager.class));
         bukkit.when(() -> Bukkit.getOfflinePlayer(buyerId)).thenReturn(buyer);
         bukkit.when(() -> Bukkit.getOfflinePlayer(sellerId)).thenReturn(seller);
         bukkit.when(() -> Bukkit.getPlayer(sellerId)).thenReturn(seller);

@@ -401,6 +401,14 @@ nothing moved (a refused withdrawal, a deposit to retry later); completing excep
 outcome is unknown, and the exchange is held for `/ah recovery`. Shutdown waits up to ten seconds
 for answers still pending.
 
+### Sale events
+
+`com.mystipixel.royalauctions.api.AuctionSoldEvent` fires on the main thread once a sale is
+committed, in any currency: a buy-now purchase, or an auction that ended with a bid. It carries the
+listing ID, seller, buyer, price (before the sale tax), currency ID, item name and whether it was an
+auction. It cannot be cancelled. A purchase whose acknowledgement a crash interrupted is reported
+when recovery finishes it, so key anything you record on the listing ID.
+
 ## Storage
 
 ```yaml
