@@ -51,6 +51,7 @@ class RelogTest {
         when(item.clone()).thenReturn(item); when(item.getType()).thenReturn(org.bukkit.Material.STONE);
         held = player(id); rejoined = player(id); seller = player(sellerId);
         bukkit = mockStatic(Bukkit.class);
+        bukkit.when(Bukkit::getPluginManager).thenReturn(mock(org.bukkit.plugin.PluginManager.class));
         bukkit.when(() -> Bukkit.getPlayer(id)).thenReturn(held);
         bukkit.when(() -> Bukkit.getOfflinePlayer(id)).thenReturn(held);
         bukkit.when(() -> Bukkit.getPlayer(sellerId)).thenReturn(seller);
