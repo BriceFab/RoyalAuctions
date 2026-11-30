@@ -207,6 +207,13 @@ public final class AuctionService {
         });
     }
     /** Main thread, once the sale is committed. */
+    /** A purchase applied outside its own callback (recovery, a resolution from the console) concludes its sale. */
+    private void concluded(AuctionTransactions.Operation o) throws SQLException {
+        if (o.kind() != AuctionTransactions.Kind.BUY) return;
+        Listing l = db.getListing(o.listing()).orElseThrow();
+        sync(() -> sold(l, o.player(), o.playerName(), o.amount()));
+    }
+
     private void sold(Listing l, UUID buyer, String buyerName, double price) {
         Bukkit.getPluginManager().callEvent(new AuctionSoldEvent(l.id(), l.sellerId(), l.sellerName(), buyer, buyerName,
                 price, l.currency(), l.displayName(), l.isAuction()));
@@ -530,10 +537,7 @@ public final class AuctionService {
                             boolean finished = transactions.finish(o.id());
                             if (o.kind() == AuctionTransactions.Kind.PAYOUT) eventReady.accept(o.player());
                             // A purchase whose acknowledgement was interrupted concludes its sale here.
-                            if (finished && o.state() == AuctionTransactions.State.APPLIED && o.kind() == AuctionTransactions.Kind.BUY) {
-                                Listing l = db.getListing(o.listing()).orElseThrow();
-                                sync(() -> sold(l, o.player(), o.playerName(), o.amount()));
-                            }
+                            if (finished && o.state() == AuctionTransactions.State.APPLIED) concluded(o);
                         }
                         case PREPARED -> transactions.abandon(o.id());
                         case READY -> {
@@ -641,7 +645,12 @@ public final class AuctionService {
             UUID id;
             try { id = UUID.fromString(args[2]); } catch (IllegalArgumentException e) { messages.send(sender, "recovery.invalid-id"); return; }
             async(() -> {
-                try { transactions.resolve(id, args[3].equals("applied"), sender.getName()); sync(() -> messages.send(sender, "recovery.reconciled", "operation", id.toString())); }
+                try {
+                    boolean applied = args[3].equals("applied");
+                    transactions.resolve(id, applied, sender.getName());
+                    if (applied) concluded(transactions.get(id));
+                    sync(() -> messages.send(sender, "recovery.reconciled", "operation", id.toString()));
+                }
                 catch (Exception e) { sync(() -> messages.send(sender, "recovery.refused", "reason",
                         e instanceof AuctionTransactions.Rejected r ? reason(r) : String.valueOf(e.getMessage()))); }
             });
