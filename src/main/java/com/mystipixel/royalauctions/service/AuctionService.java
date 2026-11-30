@@ -647,9 +647,13 @@ public final class AuctionService {
             async(() -> {
                 try {
                     boolean applied = args[3].equals("applied");
-                    transactions.resolve(id, applied, sender.getName());
-                    if (applied) concluded(transactions.get(id));
+                    // Recovery may finish it meanwhile: only the call that finished it announces the sale.
+                    boolean finished = transactions.resolve(id, applied, sender.getName());
                     sync(() -> messages.send(sender, "recovery.reconciled", "operation", id.toString()));
+                    if (applied && finished) {
+                        try { concluded(transactions.get(id)); }
+                        catch (Exception e) { logError("announcing a sale resolved from the console", e); }
+                    }
                 }
                 catch (Exception e) { sync(() -> messages.send(sender, "recovery.refused", "reason",
                         e instanceof AuctionTransactions.Rejected r ? reason(r) : String.valueOf(e.getMessage()))); }

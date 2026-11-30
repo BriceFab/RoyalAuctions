@@ -423,7 +423,8 @@ public final class AuctionTransactions {
         try (Connection c = source.getConnection()) { update(c, upsert, worker, now, now); }
     }
     /** Operator must stop the originating process and verify the external account/inventory first. */
-    public void resolve(UUID id, boolean applied, String operator) throws SQLException {
+    /** @return whether this call finished the operation, not recovery running meanwhile */
+    public boolean resolve(UUID id, boolean applied, String operator) throws SQLException {
         transaction(c -> {
             if (update(c, "UPDATE ra_operations SET updated_at=updated_at+1 WHERE id=? AND state='APPLYING' AND updated_at<?",
                     id, System.currentTimeMillis() - 120_000) != 1) throw new Rejected("not-interrupted");
@@ -438,6 +439,6 @@ public final class AuctionTransactions {
                     UUID.randomUUID(), id, applied ? "applied" : "not-applied", operator, System.currentTimeMillis());
             return null;
         });
-        finish(id);
+        return finish(id);
     }
 }
