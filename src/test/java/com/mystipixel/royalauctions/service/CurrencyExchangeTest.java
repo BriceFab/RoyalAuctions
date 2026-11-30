@@ -165,6 +165,16 @@ class CurrencyExchangeTest {
         assertEquals(List.of(l.id()), sales().stream().map(AuctionSoldEvent::listingId).toList());
     }
 
+    @Test void aPurchaseResolvedAsAppliedFromTheConsoleIsAnnounced() throws Exception {
+        Listing l = seed(ListingType.BIN, "tokens", 15);
+        var buy = db.transactions().reserveBuy(l.id(), buyerId, "buyer", 15, "fixture").operation();
+        assertTrue(db.transactions().begin(buy.id(), "fixture"));
+        sql("UPDATE ra_operations SET updated_at=0 WHERE id='" + buy.id() + "'");
+        var console = mock(org.bukkit.command.ConsoleCommandSender.class); when(console.getName()).thenReturn("CONSOLE");
+        service.recoveryCommand(console, new String[] {"recovery", "resolve", buy.id().toString(), "applied", "confirm"});
+        assertEquals(List.of(l.id()), sales().stream().map(AuctionSoldEvent::listingId).toList());
+    }
+
     @Test void slowCurrencyHoldsTheExchangeUntilItAnswers() throws Exception {
         var answer = new CompletableFuture<Boolean>(); tokens.answers.add(answer);
         Listing l = seed(ListingType.BIN, "tokens", 15);
