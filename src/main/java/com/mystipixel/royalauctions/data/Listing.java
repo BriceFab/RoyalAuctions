@@ -1,6 +1,7 @@
 package com.mystipixel.royalauctions.data;
 
 import com.mystipixel.royalauctions.api.AuctionCurrency;
+import com.mystipixel.royalauctions.api.AuctionListing;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.UUID;
@@ -10,7 +11,7 @@ import java.util.UUID;
  * {@code price} is the buy-now price for BIN and the starting bid for AUCTION ({@code bidCount == 0}
  * means no bids yet).
  */
-public final class Listing {
+public final class Listing implements AuctionListing {
 
     private final UUID id;
     private final UUID sellerId;

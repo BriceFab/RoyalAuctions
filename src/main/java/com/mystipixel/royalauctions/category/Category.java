@@ -1,8 +1,9 @@
 package com.mystipixel.royalauctions.category;
 
+import com.mystipixel.royalauctions.api.AuctionCategory;
 import org.bukkit.Material;
 
-public final class Category {
+public final class Category implements AuctionCategory {
 
     private final String id;
     private final String displayName;
