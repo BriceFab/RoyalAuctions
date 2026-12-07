@@ -627,9 +627,9 @@ public final class AuctionService {
                         continue;
                     }
                     sync(() -> pay(o, context, outcome -> {
-                        if (outcome == ExternalEffectRunner.Result.COMPLETED)
-                            tell(player, "collection.earnings-claimed", "amount", format(o.currency(), o.amount()), "item", context.itemName());
-                        else result(player, o.id(), outcome);
+                        if (outcome != ExternalEffectRunner.Result.COMPLETED) result(player, o.id(), outcome);
+                        else if (player.isOnline()) messages.send(player, "collection.earnings-claimed",
+                                ItemSerialization.deserialize(context.itemData()).effectiveName(), "amount", format(o.currency(), o.amount()));
                         if (remaining.decrementAndGet() == 0 && Players.isCurrent(player)) onDone.run();
                     }));
                 }
