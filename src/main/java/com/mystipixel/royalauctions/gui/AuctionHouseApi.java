@@ -4,8 +4,10 @@ import com.mystipixel.royalauctions.api.AuctionCategory;
 import com.mystipixel.royalauctions.api.AuctionClaim;
 import com.mystipixel.royalauctions.api.AuctionHouse;
 import com.mystipixel.royalauctions.api.AuctionListing;
+import com.mystipixel.royalauctions.currency.Amounts;
 import com.mystipixel.royalauctions.data.Listing;
 import com.mystipixel.royalauctions.data.ListingQuery;
+import com.mystipixel.royalauctions.data.ListingStatus;
 import com.mystipixel.royalauctions.data.ListingType;
 import com.mystipixel.royalauctions.data.SortOrder;
 import com.mystipixel.royalauctions.search.SearchTerms;
@@ -105,6 +107,11 @@ public final class AuctionHouseApi implements AuctionHouse {
     }
 
     @Override
+    public boolean fits(String currency, double amount) {
+        return Amounts.fits(amount, menus.currencies().scale(currency).orElse(0));
+    }
+
+    @Override
     public void browse(String category, String search, Sort sort, int page, int perPage, Consumer<Page> result) {
         SearchTerms.Match terms = search == null ? SearchTerms.Match.NONE : menus.searchTerms().resolve(search);
         var query = new ListingQuery(category, null, null, search, SortOrder.valueOf(sort.name()),
@@ -115,7 +122,8 @@ public final class AuctionHouseApi implements AuctionHouse {
 
     @Override
     public void listing(UUID id, Consumer<Optional<AuctionListing>> result) {
-        menus.service().loadListing(id, found -> result.accept(found.map(l -> l)));
+        menus.service().loadListing(id, found -> result.accept(
+                found.filter(l -> l.status() == ListingStatus.ACTIVE).map(l -> l)));
     }
 
     @Override

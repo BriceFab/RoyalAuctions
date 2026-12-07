@@ -77,6 +77,9 @@ public interface AuctionHouse {
      */
     OptionalDouble amount(String input);
 
+    /** Whether the currency holds {@code amount} exactly (coins take whole amounts only). */
+    boolean fits(String currency, double amount);
+
     // -- Reads
 
     /**
@@ -85,7 +88,7 @@ public interface AuctionHouse {
      */
     void browse(String category, String search, Sort sort, int page, int perPage, Consumer<Page> result);
 
-    /** The listing as stored now; empty when it no longer exists. */
+    /** The listing as stored now; empty once it is no longer active (sold, withdrawn, expired). */
     void listing(UUID id, Consumer<Optional<AuctionListing>> result);
 
     /** A seller's active listings. */
