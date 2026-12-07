@@ -25,6 +25,8 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -175,5 +177,14 @@ class GuiManagerTest {
         q.manager().quickSell(q.player(), "free");
         verify(q.messages()).send(q.player(), "sell.usage");
         verify(q.service(), never()).capture(any(), anyInt(), any(), any());
+    }
+
+    @Test void shorthandAmountsAreExact() {
+        assertEquals(1001d, GuiManager.parsePositive("1.001k"));
+        assertEquals(1500d, GuiManager.parsePositive("1,500"));
+        assertEquals(2_500_000d, GuiManager.parsePositive("2.5m"));
+        assertNull(GuiManager.parsePositive("k"));
+        assertNull(GuiManager.parsePositive("0"));
+        assertNull(GuiManager.parsePositive("NaN"));
     }
 }
