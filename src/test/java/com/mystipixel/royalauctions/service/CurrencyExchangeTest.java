@@ -10,6 +10,7 @@ import com.mystipixel.royalauctions.hooks.EconGuardHook;
 import com.mystipixel.royalauctions.hooks.VaultHook;
 import com.mystipixel.royalauctions.message.MessageManager;
 import com.mystipixel.royalauctions.tier.TierManager;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -262,11 +263,15 @@ class CurrencyExchangeTest {
         assertEquals(Map.of("money", 50.0, "tokens", 45.0), loaded.getFirst());
         assertEquals("$50.00, 45 tokens", currenciesFormatted(loaded.getFirst()));
 
-        service.claimEarnings(seller, () -> {});
+        ItemStack sold = mock(ItemStack.class); when(sold.effectiveName()).thenReturn(Component.text("test item"));
+        try (var serialization = mockStatic(ItemSerialization.class, CALLS_REAL_METHODS)) {
+            serialization.when(() -> ItemSerialization.deserialize(any())).thenReturn(sold);
+            service.claimEarnings(seller, () -> {});
+        }
         verify(vault).deposit(seller, 50);
         assertEquals(List.of("deposit " + sellerId + " 15.0", "deposit " + sellerId + " 30.0"),
                 tokens.calls.stream().filter(c -> c.startsWith("deposit")).toList());
-        verify(messages).send(seller, "collection.earnings-claimed", "amount", "15 tokens", "item", "test item");
+        verify(messages).send(seller, "collection.earnings-claimed", Component.text("test item"), "amount", "15 tokens");
         assertTrue(db.transactions().unclaimedEarnings(sellerId).isEmpty());
     }
 
