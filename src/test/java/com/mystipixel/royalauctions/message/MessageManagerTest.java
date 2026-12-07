@@ -1,6 +1,7 @@
 package com.mystipixel.royalauctions.message;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -45,5 +46,17 @@ class MessageManagerTest {
         String plain = PlainTextComponentSerializer.plainText().serialize(
                 manager().component("sold", MessageManager.map("amount", "5")));
         assertEquals("[AH] {item} sold for 5", plain);
+    }
+
+    private static boolean hasTranslation(Component component, String key) {
+        if (component instanceof TranslatableComponent t && t.key().equals(key)) return true;
+        return component.children().stream().anyMatch(child -> hasTranslation(child, key));
+    }
+
+    @Test void itemComponentsStayTranslatable() throws Exception {
+        Component message = manager().component("sold", MessageManager.map("amount", "5 coins"),
+                Component.translatable("item.minecraft.diamond_helmet"));
+        assertTrue(hasTranslation(message, "item.minecraft.diamond_helmet"), "the client translates the item name");
+        assertTrue(PlainTextComponentSerializer.plainText().serialize(message).endsWith(" sold for 5 coins"));
     }
 }

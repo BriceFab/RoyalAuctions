@@ -6,6 +6,7 @@ import net.kyori.adventure.text.TextReplacementConfig;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -57,13 +58,21 @@ public final class MessageManager {
      * substituted again.
      */
     public Component component(String path, Map<String, String> placeholders) {
+        return component(path, placeholders, null);
+    }
+
+    /** As above, with {@code {item}} replaced by {@code item}, a component the client renders in its own language. */
+    public Component component(String path, Map<String, String> placeholders, Component item) {
         Component message = Text.chat(raw(path).replace("{prefix}", prefix));
-        if (placeholders.isEmpty()) {
+        if (placeholders.isEmpty() && item == null) {
             return message;
         }
         return message.replaceText(TextReplacementConfig.builder()
                 .match(PLACEHOLDER)
                 .replacement((match, builder) -> {
+                    if (item != null && match.group(1).equals("item")) {
+                        return item;
+                    }
                     String value = placeholders.get(match.group(1));
                     return builder.content(value == null ? match.group() : value);
                 })
@@ -123,6 +132,11 @@ public final class MessageManager {
     /** Usage: send(sender, "sell.success", "item", name, "price", price). */
     public void send(CommandSender to, String path, String... kv) {
         send(to, path, map(kv));
+    }
+
+    /** Usage: send(player, "collection.claimed", item). {@code {item}} is the item's name in the player's language. */
+    public void send(CommandSender to, String path, ItemStack item, String... kv) {
+        to.sendMessage(component(path, map(kv), item.effectiveName()));
     }
 
     public static Map<String, String> map(String... kv) {
