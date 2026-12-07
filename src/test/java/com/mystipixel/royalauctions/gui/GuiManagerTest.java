@@ -1,5 +1,6 @@
 package com.mystipixel.royalauctions.gui;
 
+import com.mystipixel.royalauctions.api.AuctionMenus;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -7,6 +8,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.plugin.ServicesManager;
 import com.mystipixel.royalauctions.api.AuctionCurrency;
 import com.mystipixel.royalauctions.config.PluginConfig;
 import com.mystipixel.royalauctions.currency.Currencies;
@@ -23,6 +25,8 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -64,6 +68,7 @@ class GuiManagerTest {
         AuctionService service = mock(AuctionService.class);
         GuiManager manager = new GuiManager(null, service, null, null, null, null, null, null, null, null);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServicesManager).thenReturn(mock(ServicesManager.class));
             bukkit.when(() -> Bukkit.getPlayer(id)).thenReturn(held);
             manager.openBids(held);
             manager.handleQuit(held);
@@ -74,6 +79,27 @@ class GuiManagerTest {
             loads.getAllValues().get(0).accept(List.of());
         }
         verify(held, never()).openInventory(any(org.bukkit.inventory.Inventory.class));
+    }
+
+    // Another plugin's menus (AuctionMenus) replace a chest menu only when they accept the player.
+    @Test void anotherPluginsMenusOpenInsteadWhenTheyAccept() {
+        UUID id = UUID.randomUUID();
+        Player player = mock(Player.class);
+        when(player.getUniqueId()).thenReturn(id);
+        AuctionService service = mock(AuctionService.class);
+        AuctionMenus menus = mock(AuctionMenus.class);
+        ServicesManager services = mock(ServicesManager.class);
+        when(services.load(AuctionMenus.class)).thenReturn(menus);
+        GuiManager manager = new GuiManager(null, service, null, null, null, null, null, null, null, null);
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServicesManager).thenReturn(services);
+            when(menus.bids(player)).thenReturn(true);
+            manager.openBids(player);
+            verify(service, never()).loadBidListings(any(), any());
+            when(menus.bids(player)).thenReturn(false);
+            manager.openBids(player);
+            verify(service).loadBidListings(eq(id), any());
+        }
     }
 
     private record QuickSell(GuiManager manager, AuctionService service, MessageManager messages, Player player, ItemStack item) { }
@@ -151,5 +177,16 @@ class GuiManagerTest {
         q.manager().quickSell(q.player(), "free");
         verify(q.messages()).send(q.player(), "sell.usage");
         verify(q.service(), never()).capture(any(), anyInt(), any(), any());
+    }
+
+    @Test void shorthandAmountsAreExact() {
+        assertEquals(1001d, GuiManager.parsePositive("1.001k"));
+        assertEquals(1500d, GuiManager.parsePositive("1,500"));
+        assertEquals(2_500_000d, GuiManager.parsePositive("2.5m"));
+        assertNull(GuiManager.parsePositive("k"));
+        assertNull(GuiManager.parsePositive("0"));
+        assertNull(GuiManager.parsePositive("NaN"));
+        assertNull(GuiManager.parsePositive("1e999999999k"));
+        assertNull(GuiManager.parsePositive("1e-999999999"));
     }
 }

@@ -26,6 +26,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.server.ServiceRegisterEvent;
 import org.bukkit.event.server.ServiceUnregisterEvent;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.enchantments.Enchantment;
@@ -163,6 +164,9 @@ public final class RoyalAuctionsPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(textInput, this);
         this.guiManager = new GuiManager(this, service, config, categories, tiers, messages, vault, currencies, menus, textInput);
         loadSearchTerms();
+        // For plugins drawing their own menus (AuctionMenus); Bukkit unregisters it on disable.
+        getServer().getServicesManager().register(com.mystipixel.royalauctions.api.AuctionHouse.class,
+                new com.mystipixel.royalauctions.gui.AuctionHouseApi(guiManager), this, ServicePriority.Normal);
 
         getServer().getPluginManager().registerEvents(new AuctionGuiListener(guiManager), this);
         var notifier = new OfflineEventNotifier(this, database, messages, currencies, config, workers);

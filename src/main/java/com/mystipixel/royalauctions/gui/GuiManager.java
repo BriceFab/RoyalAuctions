@@ -1,6 +1,7 @@
 package com.mystipixel.royalauctions.gui;
 
 import com.mystipixel.royalauctions.api.AuctionCurrency;
+import com.mystipixel.royalauctions.api.AuctionMenus;
 import com.mystipixel.royalauctions.data.CollectionItem;
 import com.mystipixel.royalauctions.category.CategoryManager;
 import com.mystipixel.royalauctions.config.PluginConfig;
@@ -67,6 +68,8 @@ public final class GuiManager {
     }
 
     public void openHub(Player player) {
+        AuctionMenus other = otherMenus();
+        if (other != null && other.hub(player)) return;
         int ticket = ticket(player);
         service.loadHubCounts(player.getUniqueId(), counts -> {
             if (!current(player, ticket)) return;
@@ -81,6 +84,8 @@ public final class GuiManager {
     }
 
     public void openBids(Player player, int page) {
+        AuctionMenus other = otherMenus();
+        if (other != null && other.bids(player)) return;
         int ticket = ticket(player);
         service.loadBidListings(player.getUniqueId(), listings -> {
             if (!current(player, ticket)) return;
@@ -92,6 +97,8 @@ public final class GuiManager {
     }
 
     public void openSeller(Player player, UUID sellerId, String sellerName) {
+        AuctionMenus other = otherMenus();
+        if (other != null && other.seller(player, sellerId, sellerName)) return;
         int ticket = ticket(player);
         service.loadSellerListings(sellerId, listings -> {
             if (!current(player, ticket)) return;
@@ -107,6 +114,8 @@ public final class GuiManager {
     }
 
     public void openBrowse(Player player, String category, String search, SortOrder sort, int page) {
+        AuctionMenus other = otherMenus();
+        if (other != null && other.browse(player, category, search)) return;
         // Open first, then fill: the page arrives async and the menu checks it is still open first.
         ticket(player);
         BrowseGui gui = new BrowseGui(this, player, category, search, sort);
@@ -175,6 +184,8 @@ public final class GuiManager {
     }
 
     public void openCollection(Player player, int page) {
+        AuctionMenus other = otherMenus();
+        if (other != null && other.collection(player)) return;
         int ticket = ticket(player);
         service.loadCollection(player.getUniqueId(), items -> {
             if (!current(player, ticket)) return;
@@ -200,6 +211,8 @@ public final class GuiManager {
     }
 
     public void openListings(Player player, int page) {
+        AuctionMenus other = otherMenus();
+        if (other != null && other.listings(player)) return;
         int ticket = ticket(player);
         service.loadSellerListings(player.getUniqueId(), listings -> {
             if (!current(player, ticket)) return;
@@ -225,6 +238,9 @@ public final class GuiManager {
             messages.send(player, "create.no-currency");
             return;
         }
+        // Only on a fresh start: the create flow's own returns keep the chest menu it began in.
+        AuctionMenus other = createSessions.containsKey(player.getUniqueId()) ? null : otherMenus();
+        if (other != null && other.sell(player)) return;
         ticket(player);
         CreateSession session = createSessions.computeIfAbsent(player.getUniqueId(),
                 k -> new CreateSession(config.defaultDurationHours(), config.defaultType(), offered.getFirst()));
@@ -332,17 +348,28 @@ public final class GuiManager {
             messages.send(player, "sell.hand-empty");
             return;
         }
+        sell(player, slot, held.clone(), price, ListingType.BIN, config.defaultDurationHours(), currency, listed -> { });
+    }
+
+    /**
+     * Lists the stack in {@code slot}, still equal to {@code item}, without the create menu. Like the
+     * create menu, the item goes into collection custody first and comes back if the listing is refused.
+     * {@code done} gets whether it was listed; false at once while the seller has another sale in flight.
+     */
+    public void sell(Player player, int slot, ItemStack item, double price, ListingType type, int hours,
+                     String currency, java.util.function.Consumer<Boolean> done) {
         UUID seller = player.getUniqueId();
-        if (!quickSales.add(seller)) return;
-        ItemStack item = held.clone();
-        long duration = config.durationMillisFor(config.defaultDurationHours());
+        // Each attempt journals a capture before the slot check.
+        if (!quickSales.add(seller)) { done.accept(false); return; }
+        long duration = config.durationMillisFor(hours);
         try {
             service.capture(player, slot, item, collection -> {
-                if (collection == null) { quickSales.remove(seller); return; }
+                if (collection == null) { quickSales.remove(seller); done.accept(false); return; }
                 try {
-                    service.createListing(player, collection, item, price, ListingType.BIN, duration, currency, listed -> {
+                    service.createListing(player, collection, item, price, type, duration, currency, listed -> {
                         quickSales.remove(seller);
-                        if (!listed) service.claimById(player, collection, () -> {});
+                        if (listed) done.accept(true);
+                        else service.claimById(player, collection, () -> done.accept(false));
                     });
                 } catch (RuntimeException e) {
                     quickSales.remove(seller);
@@ -353,6 +380,11 @@ public final class GuiManager {
             quickSales.remove(seller);
             throw e;
         }
+    }
+
+    /** The menus another plugin draws instead of these (AuctionMenus), if one is registered. */
+    private AuctionMenus otherMenus() {
+        return Bukkit.getServicesManager().load(AuctionMenus.class);
     }
 
     public void cancelCreate(Player player) {
@@ -490,7 +522,7 @@ public final class GuiManager {
     }
 
     // Accepts k/m/b/t shorthand ("5k", "50m", "1.5b") and commas.
-    private Double parsePositive(String input) {
+    static Double parsePositive(String input) {
         if (input == null) {
             return null;
         }
@@ -498,25 +530,18 @@ public final class GuiManager {
         if (s.isEmpty()) {
             return null;
         }
-        double multiplier = 1;
-        char last = s.charAt(s.length() - 1);
-        int idx = "kmbt".indexOf(last);
-        if (idx >= 0) {
-            multiplier = switch (last) {
-                case 'k' -> 1_000d;
-                case 'm' -> 1_000_000d;
-                case 'b' -> 1_000_000_000d;
-                default -> 1_000_000_000_000d; // 't'
-            };
+        // decimal, so "1.001k" is exactly 1001, not 1000.9999999999999
+        int shift = "kmbt".indexOf(s.charAt(s.length() - 1)) + 1;
+        if (shift > 0) {
             s = s.substring(0, s.length() - 1);
         }
         try {
-            double value = Double.parseDouble(s) * multiplier;
-            if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
+            double value = new java.math.BigDecimal(s).scaleByPowerOfTen(3 * shift).doubleValue();
+            if (Double.isInfinite(value) || value <= 0) {
                 return null;
             }
             return value;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException | ArithmeticException e) {
             return null;
         }
     }
