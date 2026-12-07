@@ -186,5 +186,7 @@ class GuiManagerTest {
         assertNull(GuiManager.parsePositive("k"));
         assertNull(GuiManager.parsePositive("0"));
         assertNull(GuiManager.parsePositive("NaN"));
+        assertNull(GuiManager.parsePositive("1e999999999k"));
+        assertNull(GuiManager.parsePositive("1e-999999999"));
     }
 }

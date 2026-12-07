@@ -536,7 +536,7 @@ public final class GuiManager {
             s = s.substring(0, s.length() - 1);
         }
         try {
-            double value = new java.math.BigDecimal(s).movePointRight(3 * shift).doubleValue();
+            double value = new java.math.BigDecimal(s).scaleByPowerOfTen(3 * shift).doubleValue();
             if (Double.isInfinite(value) || value <= 0) {
                 return null;
             }
