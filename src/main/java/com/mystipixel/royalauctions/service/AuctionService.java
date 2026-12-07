@@ -513,9 +513,9 @@ public final class AuctionService {
                 for (var o : earnings) {
                     var context = transactions.paymentContext(o.listing());
                     sync(() -> pay(o, context, outcome -> {
-                        if (outcome == ExternalEffectRunner.Result.COMPLETED)
-                            tell(player, "collection.earnings-claimed", "amount", vault.format(o.amount()), "item", context.itemName());
-                        else result(player, o.id(), outcome);
+                        if (outcome != ExternalEffectRunner.Result.COMPLETED) result(player, o.id(), outcome);
+                        else if (player.isOnline()) messages.send(player, "collection.earnings-claimed",
+                                ItemSerialization.deserialize(context.itemData()).effectiveName(), "amount", vault.format(o.amount()));
                         if (remaining.decrementAndGet() == 0 && Players.isCurrent(player)) onDone.run();
                     }));
                 }
