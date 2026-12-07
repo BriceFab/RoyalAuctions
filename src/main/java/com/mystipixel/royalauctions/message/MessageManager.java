@@ -6,7 +6,6 @@ import net.kyori.adventure.text.TextReplacementConfig;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -129,9 +128,9 @@ public final class MessageManager {
         send(to, path, map(kv));
     }
 
-    /** Usage: send(player, "collection.claimed", item). {@code {item}} is the item's name in the player's language. */
-    public void send(CommandSender to, String path, ItemStack item, String... kv) {
-        to.sendMessage(component(path, map(kv), item.effectiveName()));
+    /** Usage: send(player, "collection.claimed", item.effectiveName()): {@code {item}} shows in the player's language. */
+    public void send(CommandSender to, String path, Component item, String... kv) {
+        to.sendMessage(component(path, map(kv), item));
     }
 
     public static Map<String, String> map(String... kv) {

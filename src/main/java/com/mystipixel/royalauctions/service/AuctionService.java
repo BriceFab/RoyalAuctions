@@ -10,6 +10,7 @@ import com.mystipixel.royalauctions.search.EnchantmentIndex;
 import com.mystipixel.royalauctions.util.Players;
 import com.mystipixel.royalauctions.util.Text;
 import com.mystipixel.royalcommon.storage.Lease;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -117,12 +118,13 @@ public final class AuctionService {
                     result(bidder, reserved.operation().id(), outcome);
                     if (outcome == ExternalEffectRunner.Result.COMPLETED) {
                         Listing l = reserved.listing();
-                        messages.send(bidder, "bid.placed", l.item(), "amount", vault.format(amount));
+                        Component itemName = l.item().effectiveName();
+                        messages.send(bidder, "bid.placed", itemName, "amount", vault.format(amount));
                         if (reserved.operation().expiry() > l.expiresAt())
                             messages.send(bidder, "bid.extended", "seconds", String.valueOf(Math.max(1, (reserved.operation().expiry() - System.currentTimeMillis()) / 1000)));
                         econGuard.report(player, name, "bid", amount, false, l.sellerId(), l.sellerName(), l.displayName());
                         Player seller = Bukkit.getPlayer(l.sellerId());
-                        if (seller != null) messages.send(seller, "bid.new-bid-seller", l.item(), "amount", vault.format(amount), "bidder", name);
+                        if (seller != null) messages.send(seller, "bid.new-bid-seller", itemName, "amount", vault.format(amount), "bidder", name);
                     }
                     if (Players.isCurrent(bidder)) onDone.run();
                 });
@@ -196,6 +198,7 @@ public final class AuctionService {
         String category = categories.categorize(item);
         if (!config.canSellCategory(category)) { messages.send(seller, "sell.category-not-allowed", "category", category); completed.accept(false); return; }
         long now = System.currentTimeMillis();
+        Component itemName = item.effectiveName();
         Listing listing = new Listing(UUID.randomUUID(), seller.getUniqueId(), seller.getName(), ItemSerialization.serialize(item),
                 displayNameOf(item), category, tiers.tierOf(item), type, price, now, Math.addExact(now, duration), ListingStatus.DRAFT, 0, null, null, 0,
                 EnchantmentIndex.of(item));
@@ -207,7 +210,7 @@ public final class AuctionService {
                 effects.execute(reserved.operation().id(), () -> debit(seller, fee), outcome -> {
                     result(seller, reserved.operation().id(), outcome);
                     if (outcome == ExternalEffectRunner.Result.COMPLETED)
-                        messages.send(seller, "sell.success", listing.item(), "price", vault.format(price), "fee", vault.format(fee));
+                        messages.send(seller, "sell.success", itemName, "price", vault.format(price), "fee", vault.format(fee));
                     // Even a pending operation retains the item in durable custody. The session is closed.
                     completed.accept(outcome != ExternalEffectRunner.Result.DECLINED);
                 });
@@ -251,7 +254,7 @@ public final class AuctionService {
                     return true;
                 }, outcome -> {
                     result(player, r.operation().id(), outcome);
-                    if (outcome == ExternalEffectRunner.Result.COMPLETED) messages.send(player, "collection.claimed", r.item().item());
+                    if (outcome == ExternalEffectRunner.Result.COMPLETED) messages.send(player, "collection.claimed", r.item().item().effectiveName());
                     if (Players.isCurrent(player)) onDone.run();
                 });
             } catch (Exception e) { sync(() -> { failure(player, e); if (Players.isCurrent(player)) onDone.run(); }); }
