@@ -263,11 +263,8 @@ class CurrencyExchangeTest {
         assertEquals(Map.of("money", 50.0, "tokens", 45.0), loaded.getFirst());
         assertEquals("$50.00, 45 tokens", currenciesFormatted(loaded.getFirst()));
 
-        ItemStack sold = mock(ItemStack.class); when(sold.effectiveName()).thenReturn(Component.text("test item"));
-        try (var serialization = mockStatic(ItemSerialization.class, CALLS_REAL_METHODS)) {
-            serialization.when(() -> ItemSerialization.deserialize(any())).thenReturn(sold);
-            service.claimEarnings(seller, () -> {});
-        }
+        // the fixture's item bytes do not read without a server: the receipt keeps the stored name
+        service.claimEarnings(seller, () -> {});
         verify(vault).deposit(seller, 50);
         assertEquals(List.of("deposit " + sellerId + " 15.0", "deposit " + sellerId + " 30.0"),
                 tokens.calls.stream().filter(c -> c.startsWith("deposit")).toList());

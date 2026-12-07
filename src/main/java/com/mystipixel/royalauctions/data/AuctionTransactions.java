@@ -23,7 +23,8 @@ public final class AuctionTransactions {
                             UUID player, String playerName, double amount, long expiry,
                             long created, long updated, String worker, String note, String currency) { }
     public record Reservation(Operation operation, Listing listing, CollectionItem item) { }
-    public record PaymentContext(UUID buyer, String itemName, byte[] itemData, boolean auction) { }
+    // itemData: the sold item, Base64, decoded only for a receipt
+    public record PaymentContext(UUID buyer, String itemName, String itemData, boolean auction) { }
     public static final class Rejected extends SQLException {
         /** Key under {@code exchange.reasons.} in messages.yml; values fill its placeholders. */
         public final String key;
@@ -123,7 +124,7 @@ public final class AuctionTransactions {
                 "SELECT buyer_id,display_name,item_data,type FROM ra_listings WHERE id=?", listingId); ResultSet rs = ps.executeQuery()) {
             if (!rs.next()) throw new Rejected("payment-listing-gone");
             return new PaymentContext(uuid(rs.getString("buyer_id")), rs.getString("display_name"),
-                    ItemSerialization.fromBase64(rs.getString("item_data")), "AUCTION".equals(rs.getString("type")));
+                    rs.getString("item_data"), "AUCTION".equals(rs.getString("type")));
         }
     }
     private static Operation get(Connection c, UUID id) throws SQLException {

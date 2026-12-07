@@ -89,6 +89,15 @@ public final class AuctionService {
     // Refused once shutdown begins; work already under way still completes.
     private void async(Runnable r) { if (!workers.closing()) workers.async(r); }
     private void sync(Runnable r) { workers.sync(r); }
+    // The sold item's name in the player's language, or its stored name once the item no longer reads.
+    private Component soldName(AuctionTransactions.PaymentContext context) {
+        try {
+            return ItemSerialization.deserialize(ItemSerialization.fromBase64(context.itemData())).effectiveName();
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("Unreadable sold item; the receipt uses its stored name (" + e.getClass().getSimpleName() + ")");
+            return Component.text(context.itemName());
+        }
+    }
     private void logError(String what, Throwable e) { plugin.getLogger().log(Level.SEVERE, "Error " + what, e); }
     private void tell(Player player, String key, String... values) { if (player.isOnline()) messages.send(player, key, values); }
     private void failure(Player player, Exception e) { failure(player, e, null); }
@@ -628,8 +637,8 @@ public final class AuctionService {
                     }
                     sync(() -> pay(o, context, outcome -> {
                         if (outcome != ExternalEffectRunner.Result.COMPLETED) result(player, o.id(), outcome);
-                        else if (player.isOnline()) messages.send(player, "collection.earnings-claimed",
-                                ItemSerialization.deserialize(context.itemData()).effectiveName(), "amount", format(o.currency(), o.amount()));
+                        else if (player.isOnline()) messages.send(player, "collection.earnings-claimed", soldName(context),
+                                "amount", format(o.currency(), o.amount()));
                         if (remaining.decrementAndGet() == 0 && Players.isCurrent(player)) onDone.run();
                     }));
                 }
