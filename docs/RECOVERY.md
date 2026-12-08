@@ -46,9 +46,15 @@ exchange `APPLYING`.
 These guarantees depend on the database honoring durable commits and the economy provider
 reporting outcomes accurately. A provider that reports success before saving balances, reports
 failure after moving money, or restores an older balance backup can still require reconciliation.
-Inventory capture and claim call `Player.saveData()` before acknowledging success; a failure or
-interruption around that save is also held. Server/platform failures, external inventory sync,
-and independently restored backups cannot be made atomic by the auction plugin.
+Inventory capture and claim call `Player.saveData()` before acknowledging success; an
+interruption around that save is also held. A failed save is not: the server's
+`PlayerDataStorage.save` catches the write error, logs `Failed to save player data for <name>` and
+returns normally, so the exchange is acknowledged while the change exists only in memory. If the
+server stops before that player's next successful save, a claimed item is lost and a captured
+item is back in the inventory as well as in collection. Treat that warning as an incident and check
+the player's saved data once storage works again.
+Server/platform failures, external inventory sync, and independently restored backups cannot be
+made atomic by the auction plugin.
 
 ## Item custody
 
@@ -61,8 +67,9 @@ A draft listing locks that item until the listing-fee outcome is known. Failed c
 item in collection. Closing/disconnecting during work may leave the item in `/ah collect`.
 
 Collection claims reserve the actual stored item by ID and owner. The row is removed only after
-inventory delivery and player-data save are acknowledged. A full inventory leaves the whole item
-in collection; claims no longer drop overflow on the ground.
+inventory delivery and the player-data save call return (a failed save is not reported, see
+above). A full inventory leaves the whole item in collection; claims no longer drop overflow on
+the ground.
 
 ## Operator procedure
 
