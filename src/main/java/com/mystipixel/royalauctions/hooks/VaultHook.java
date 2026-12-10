@@ -5,6 +5,7 @@ import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /** Vault economy wrapper. Call from the main thread. */
 public final class VaultHook {
@@ -17,6 +18,7 @@ public final class VaultHook {
             return false;
         }
         RegisteredServiceProvider<Economy> rsp = Bukkit.getServicesManager().getRegistration(Economy.class);
+        announce(rsp);
         if (rsp == null) {
             return false;
         }
@@ -75,5 +77,17 @@ public final class VaultHook {
             return name == null || name.isBlank() ? exact : exact + " " + name;
         }
         return text;
+    }
+
+    // the economy last named in the log, so a provider is announced once and again only when it changes
+    private Economy announced;
+
+    private void announce(RegisteredServiceProvider<Economy> rsp) {
+        Economy found = rsp == null ? null : rsp.getProvider();
+        if (found != null && found != announced) {
+            announced = found;
+            JavaPlugin.getProvidingPlugin(getClass()).getLogger()
+                    .info("Using Vault economy '" + found.getName() + "' from " + rsp.getPlugin().getName() + ".");
+        }
     }
 }
