@@ -98,6 +98,15 @@ public final class AuctionService {
             return Component.text(context.itemName());
         }
     }
+    // The listed item's name in the player's language, or its stored name once the item no longer reads.
+    private Component listedName(Listing listing) {
+        try {
+            return listing.item().effectiveName();
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("Unreadable listed item; the message uses its stored name (" + e.getClass().getSimpleName() + ")");
+            return Component.text(listing.displayName());
+        }
+    }
     private void logError(String what, Throwable e) { plugin.getLogger().log(Level.SEVERE, "Error " + what, e); }
     private void tell(Player player, String key, String... values) { if (player.isOnline()) messages.send(player, key, values); }
     private void failure(Player player, Exception e) { failure(player, e, null); }
@@ -179,7 +188,7 @@ public final class AuctionService {
                     result(bidder, id, outcome);
                     if (outcome == ExternalEffectRunner.Result.COMPLETED) {
                         Listing l = reserved.listing();
-                        Component itemName = l.item().effectiveName();
+                        Component itemName = listedName(l);
                         messages.send(bidder, "bid.placed", itemName, "amount", format(currency, amount));
                         if (reserved.operation().expiry() > l.expiresAt())
                             messages.send(bidder, "bid.extended", "seconds", String.valueOf(Math.max(1, (reserved.operation().expiry() - System.currentTimeMillis()) / 1000)));
