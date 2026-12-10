@@ -216,11 +216,14 @@ public final class AuctionService {
                         Listing l = reserved.listing();
                         sold(l, player, name, reserved.operation().amount());
                         if (money(currency)) econGuard.report(player, name, "buy", l.price(), false, l.sellerId(), l.sellerName(), l.displayName());
-                        tell(buyer, "exchange.purchased");
-                        // after a relog the purchase simply stays in the collection
-                        if (config.instantDeliver() && Players.isCurrent(buyer))
+                        // after a relog, or without room, the purchase simply stays in the collection
+                        if (config.instantDeliver() && Players.isCurrent(buyer) && fits(buyer, l)) {
+                            // the claim tells the buyer what they received; "saved in /ah collect" would contradict it
                             claimById(buyer, settlementId(l.id()), () -> { if (Players.isCurrent(buyer)) onDone.run(); });
-                        else if (Players.isCurrent(buyer)) onDone.run();
+                        } else {
+                            tell(buyer, "exchange.purchased");
+                            if (Players.isCurrent(buyer)) onDone.run();
+                        }
                     } else if (Players.isCurrent(buyer)) onDone.run();
                 });
             } catch (Exception e) { sync(() -> { failure(buyer, e); if (Players.isCurrent(buyer)) onDone.run(); }); }
@@ -355,6 +358,14 @@ public final class AuctionService {
                 });
             } catch (Exception e) { sync(() -> { failure(player, e); if (Players.isCurrent(player)) onDone.run(); }); }
         });
+    }
+    // whether the listed item can go straight into the buyer's inventory; an unreadable item waits in collection
+    private static boolean fits(Player player, Listing listing) {
+        try {
+            return hasRoom(player, listing.item());
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
     }
     static boolean hasRoom(Player player, ItemStack item) {
         int remaining = item.getAmount();
