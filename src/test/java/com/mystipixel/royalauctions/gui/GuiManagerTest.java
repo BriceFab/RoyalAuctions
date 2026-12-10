@@ -102,6 +102,23 @@ class GuiManagerTest {
         }
     }
 
+    @Test void chestMenuOpensWhenAnotherPluginsMenusThrow() {
+        UUID id = UUID.randomUUID();
+        Player player = mock(Player.class);
+        when(player.getUniqueId()).thenReturn(id);
+        AuctionService service = mock(AuctionService.class);
+        AuctionMenus menus = mock(AuctionMenus.class);
+        when(menus.bids(player)).thenThrow(new IllegalStateException("broken menu"));
+        ServicesManager services = mock(ServicesManager.class);
+        when(services.load(AuctionMenus.class)).thenReturn(menus);
+        GuiManager manager = new GuiManager(null, service, null, null, null, null, null, null, null, null);
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServicesManager).thenReturn(services);
+            manager.openBids(player);
+            verify(service).loadBidListings(eq(id), any());
+        }
+    }
+
     private record QuickSell(GuiManager manager, AuctionService service, MessageManager messages, Player player, ItemStack item, PluginConfig config) { }
 
     private QuickSell quickSellSetup() {
