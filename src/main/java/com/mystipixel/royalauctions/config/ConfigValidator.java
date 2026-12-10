@@ -17,6 +17,7 @@ public final class ConfigValidator {
     }
 
     public void validate() {
+        reportMissingSettings();
         if (config.feePercent() < 0) {
             warn("listings.fee.percent is negative; the fee is floored at zero.");
         } else if (config.feePercent() > 1) {
@@ -47,6 +48,25 @@ public final class ConfigValidator {
         }
         if (config.durations().isEmpty()) {
             warn("no valid listings.durations configured; falling back to a single 1-day option.");
+        }
+    }
+
+    // An older config.yml keeps working on the bundled defaults; say which settings it does not have yet.
+    private void reportMissingSettings() {
+        org.bukkit.configuration.file.FileConfiguration file = plugin.getConfig();
+        org.bukkit.configuration.Configuration defaults = file == null ? null : file.getDefaults();
+        if (defaults == null) {
+            return;
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (String key : defaults.getKeys(false)) {
+            if (!file.isSet(key)) {
+                missing.add(key);
+            }
+        }
+        if (!missing.isEmpty()) {
+            plugin.getLogger().info("config.yml predates these settings, so their defaults apply: "
+                    + String.join(", ", missing) + ". Copy them from the bundled config.yml to change them.");
         }
     }
 

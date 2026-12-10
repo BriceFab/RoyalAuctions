@@ -58,7 +58,22 @@ public final class VaultHook {
         return current == null ? -1 : current.fractionalDigits();
     }
 
+    /**
+     * The economy's own text for the amount. An economy that keeps decimals but formats whole numbers would
+     * show a 10.5 fee as "10"; such an amount is written out in full with the currency's name instead.
+     */
     public String format(double amount) {
-        return economy == null ? String.format("%,.2f", amount) : economy.format(amount);
+        Economy current = economy;
+        if (current == null) {
+            return String.format("%,.2f", amount);
+        }
+        String text = current.format(amount);
+        double whole = Math.floor(amount);
+        if (Double.isFinite(amount) && amount != whole && text != null && text.equals(current.format(whole))) {
+            String name = current.currencyNamePlural();
+            String exact = new java.text.DecimalFormat("#,##0.######").format(amount);
+            return name == null || name.isBlank() ? exact : exact + " " + name;
+        }
+        return text;
     }
 }

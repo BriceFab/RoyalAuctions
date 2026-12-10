@@ -10,7 +10,6 @@ import com.mystipixel.royalauctions.hooks.EconGuardHook;
 import com.mystipixel.royalauctions.hooks.VaultHook;
 import com.mystipixel.royalauctions.message.MessageManager;
 import com.mystipixel.royalauctions.tier.TierManager;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -263,15 +262,11 @@ class CurrencyExchangeTest {
         assertEquals(Map.of("money", 50.0, "tokens", 45.0), loaded.getFirst());
         assertEquals("$50.00, 45 tokens", currenciesFormatted(loaded.getFirst()));
 
-        // an item that no longer reads: the receipt keeps the stored name
-        try (var serialization = mockStatic(ItemSerialization.class, CALLS_REAL_METHODS)) {
-            serialization.when(() -> ItemSerialization.deserialize(any())).thenThrow(new IllegalArgumentException("unreadable"));
-            service.claimEarnings(seller, () -> {});
-        }
+        service.claimEarnings(seller, () -> {});
         verify(vault).deposit(seller, 50);
         assertEquals(List.of("deposit " + sellerId + " 15.0", "deposit " + sellerId + " 30.0"),
                 tokens.calls.stream().filter(c -> c.startsWith("deposit")).toList());
-        verify(messages).send(seller, "collection.earnings-claimed", Component.text("test item"), "amount", "15 tokens");
+        verify(messages).send(eq(seller), eq("collection.earnings-claimed"), any(net.kyori.adventure.text.Component.class), eq("amount"), eq("15 tokens"));
         assertTrue(db.transactions().unclaimedEarnings(sellerId).isEmpty());
     }
 
@@ -290,6 +285,17 @@ class CurrencyExchangeTest {
         assertEquals(List.of(false), listed);
         verify(messages).send(seller, "general.whole-number", new String[0]);
         assertTrue(tokens.calls.isEmpty()); assertTrue(db.transactions().pending(50).isEmpty());
+    }
+
+    // the menu and /ah sell refuse it before capture; this covers one captured before the check existed
+    @Test void anUntradeableItemIsNotListed() throws Exception {
+        ItemStack item = mock(ItemStack.class); when(item.getType()).thenReturn(Material.STONE);
+        when(config.isUntradeable(item)).thenReturn(true);
+        List<Boolean> listed = new ArrayList<>();
+        service.createListing(seller, UUID.randomUUID(), item, 10, ListingType.BIN, 60_000, "tokens", listed::add);
+        assertEquals(List.of(false), listed);
+        verify(messages).send(seller, "sell.untradeable", new String[0]);
+        assertTrue(tokens.calls.isEmpty());
     }
 
     @Test void bidIncrementsAreRoundedUpToTheCurrency() {

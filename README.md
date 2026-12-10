@@ -55,6 +55,8 @@ JDBC drivers and HikariCP are downloaded at runtime by Paper's library loader; n
 ## Commands
 
 Base command `/auctionhouse`, aliases **`/ah`**, `/auctions`, `/auction`.
+Add more names (a translated one, for example) with `command-aliases` in `config.yml`; they keep the
+command's tab completion and apply on restart.
 
 | Command | What it does |
 |---|---|
@@ -62,6 +64,7 @@ Base command `/auctionhouse`, aliases **`/ah`**, `/auctions`, `/auction`.
 | `/ah browse` | Straight to the browser |
 | `/ah bids` | Auctions you have bid on ("top bidder on X of Y") |
 | `/ah sell` *(or `create`)* | Create-auction flow |
+| `/ah sell <price>` | List the held stack at a fixed price in money, for the default duration, without the menu |
 | `/ah search <query>` | Search listings by name or enchantment |
 | `/ah listings` | Manage your own listings |
 | `/ah collect` | Claim purchases and returned items |

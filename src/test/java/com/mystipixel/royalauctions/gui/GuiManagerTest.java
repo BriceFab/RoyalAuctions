@@ -102,7 +102,7 @@ class GuiManagerTest {
         }
     }
 
-    private record QuickSell(GuiManager manager, AuctionService service, MessageManager messages, Player player, ItemStack item) { }
+    private record QuickSell(GuiManager manager, AuctionService service, MessageManager messages, Player player, ItemStack item, PluginConfig config) { }
 
     private QuickSell quickSellSetup() {
         ItemStack item = mock(ItemStack.class);
@@ -123,7 +123,7 @@ class GuiManagerTest {
         AuctionService service = mock(AuctionService.class);
         MessageManager messages = mock(MessageManager.class);
         GuiManager manager = new GuiManager(null, service, config, null, null, messages, null, currencies, null, null);
-        return new QuickSell(manager, service, messages, player, item);
+        return new QuickSell(manager, service, messages, player, item, config);
     }
 
     @SuppressWarnings("unchecked")
@@ -188,5 +188,65 @@ class GuiManagerTest {
         assertNull(GuiManager.parsePositive("NaN"));
         assertNull(GuiManager.parsePositive("1e999999999k"));
         assertNull(GuiManager.parsePositive("1e-999999999"));
+    }
+
+    @Test void quickSellRefusesAnUntradeableItemBeforeTakingIt() {
+        QuickSell q = quickSellSetup();
+        when(q.config().isUntradeable(q.item())).thenReturn(true);
+        q.manager().quickSell(q.player(), "50");
+        verify(q.messages()).send(q.player(), "sell.untradeable");
+        verify(q.service(), never()).capture(any(), anyInt(), any(), any());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test void theCreateScreenRefusesAnUntradeableItem() throws ReflectiveOperationException {
+        QuickSell q = quickSellSetup();
+        var field = GuiManager.class.getDeclaredField("createSessions");
+        field.setAccessible(true);
+        CreateSession session = new CreateSession(6, ListingType.BIN, AuctionCurrency.MONEY);
+        ((java.util.Map<UUID, CreateSession>) field.get(q.manager())).put(q.player().getUniqueId(), session);
+        when(q.config().isUntradeable(q.item())).thenReturn(true);
+        q.manager().captureCreateItem(q.player(), 3, q.item());
+        verify(q.messages()).send(q.player(), "sell.untradeable");
+        verify(q.service(), never()).capture(any(), anyInt(), any(), any());
+        org.junit.jupiter.api.Assertions.assertFalse(session.busy());
+        when(q.config().isUntradeable(q.item())).thenReturn(false);
+        q.manager().captureCreateItem(q.player(), 3, q.item());
+        verify(q.service()).capture(eq(q.player()), eq(3), eq(q.item()), any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private CreateSession openCreate(QuickSell q) throws ReflectiveOperationException {
+        var field = GuiManager.class.getDeclaredField("createSessions");
+        field.setAccessible(true);
+        CreateSession session = new CreateSession(6, ListingType.BIN, AuctionCurrency.MONEY);
+        ((java.util.Map<UUID, CreateSession>) field.get(q.manager())).put(q.player().getUniqueId(), session);
+        return session;
+    }
+
+    // RoyalJoin cancels the click itself, so captureCreateItem never runs; the player still hears why
+    @Test void aRefusedCreateClickOnAnUntradeableItemExplainsWhy() throws ReflectiveOperationException {
+        QuickSell q = quickSellSetup();
+        openCreate(q);
+        when(q.config().isUntradeable(q.item())).thenReturn(true);
+        q.manager().explainRefusedCreateItem(q.player(), q.item());
+        verify(q.messages()).send(q.player(), "sell.untradeable");
+        verify(q.service(), never()).capture(any(), anyInt(), any(), any());
+    }
+
+    @Test void aRefusedCreateClickOnAnOrdinaryItemStaysSilent() throws ReflectiveOperationException {
+        QuickSell q = quickSellSetup();
+        openCreate(q);
+        when(q.config().isUntradeable(q.item())).thenReturn(false);
+        q.manager().explainRefusedCreateItem(q.player(), q.item());
+        verify(q.messages(), never()).send(any(org.bukkit.command.CommandSender.class), anyString());
+        verify(q.service(), never()).capture(any(), anyInt(), any(), any());
+    }
+
+    @Test void aRefusedClickWithNoCreateScreenOpenStaysSilent() {
+        QuickSell q = quickSellSetup();
+        when(q.config().isUntradeable(q.item())).thenReturn(true);
+        q.manager().explainRefusedCreateItem(q.player(), q.item());
+        verify(q.messages(), never()).send(any(org.bukkit.command.CommandSender.class), anyString());
     }
 }

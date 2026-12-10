@@ -57,6 +57,13 @@ public final class CreateAuctionGui extends CreateFlowGui {
                 .orElse(manager.t("time.duration", "hours", String.valueOf(hours)));
     }
 
+    // RoyalJoin cancels clicks on its items before we see them; say why the item wasn't taken
+    @Override
+    public void onRefusedClick(InventoryClickEvent event) {
+        if (event.getClickedInventory() != player.getInventory()) return;
+        manager.explainRefusedCreateItem(player, event.getCurrentItem());
+    }
+
     @Override
     public void onClick(InventoryClickEvent event) {
         CreateSession s = manager.session(player.getUniqueId());
