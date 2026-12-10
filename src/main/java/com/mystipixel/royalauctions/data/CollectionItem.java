@@ -1,11 +1,12 @@
 package com.mystipixel.royalauctions.data;
 
+import com.mystipixel.royalauctions.api.AuctionClaim;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.UUID;
 
 /** An item waiting in a player's collection: a returned listing, or a purchase that didn't fit. */
-public final class CollectionItem {
+public final class CollectionItem implements AuctionClaim {
 
     public enum Reason {
         PURCHASE,
@@ -47,6 +48,11 @@ public final class CollectionItem {
 
     public long createdAt() {
         return createdAt;
+    }
+
+    @Override
+    public boolean purchased() {
+        return reason == Reason.PURCHASE;
     }
 
     public ItemStack item() {
