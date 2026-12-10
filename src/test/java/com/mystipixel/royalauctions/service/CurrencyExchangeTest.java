@@ -1,6 +1,7 @@
 package com.mystipixel.royalauctions.service;
 
 import com.mystipixel.royalauctions.api.AuctionCurrency;
+import com.mystipixel.royalauctions.api.AuctionSoldEvent;
 import com.mystipixel.royalauctions.category.CategoryManager;
 import com.mystipixel.royalauctions.config.PluginConfig;
 import com.mystipixel.royalauctions.currency.Currencies;
@@ -14,6 +15,7 @@ import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.nio.file.Path;
@@ -38,7 +41,7 @@ class CurrencyExchangeTest {
     @TempDir Path folder;
     JavaPlugin plugin; AuctionDatabase db; VaultHook vault; EconGuardHook guard; PluginConfig config;
     MessageManager messages; Currencies currencies; CategoryManager categories; AuctionService service; MockedStatic<Bukkit> bukkit;
-    Player buyer, seller;
+    Player buyer, seller; PluginManager pluginManager;
     final UUID buyerId = UUID.randomUUID(), sellerId = UUID.randomUUID();
     final byte[] bytes = {1, 2, 3};
     final Tokens tokens = new Tokens();
@@ -79,6 +82,7 @@ class CurrencyExchangeTest {
         when(messages.text("gui.amount-separator")).thenReturn(", ");
         buyer = player(buyerId, "buyer"); seller = player(sellerId, "seller");
         bukkit = mockStatic(Bukkit.class);
+        pluginManager = mock(PluginManager.class); bukkit.when(Bukkit::getPluginManager).thenReturn(pluginManager);
         bukkit.when(() -> Bukkit.getOfflinePlayer(buyerId)).thenReturn(buyer);
         bukkit.when(() -> Bukkit.getOfflinePlayer(sellerId)).thenReturn(seller);
         bukkit.when(() -> Bukkit.getPlayer(buyerId)).thenReturn(buyer);
@@ -123,6 +127,52 @@ class CurrencyExchangeTest {
         assertTrue(db.transactions().pending(50).isEmpty());
         noMoney();
         verify(guard, never()).report(any(), any(), any(), anyDouble(), anyBoolean(), any(), any(), any());
+    }
+
+    List<AuctionSoldEvent> sales() {
+        var captor = ArgumentCaptor.forClass(AuctionSoldEvent.class);
+        verify(pluginManager, atLeast(0)).callEvent(captor.capture());
+        return captor.getAllValues();
+    }
+
+    @Test void aPurchaseIsAnnouncedOnceWithItsBuyerPriceAndCurrency() throws Exception {
+        Listing l = seed(ListingType.BIN, "tokens", 15);
+        service.purchase(buyer, l, () -> {});
+        sql("UPDATE ra_operations SET updated_at=0 WHERE state='READY'"); service.recover(); service.recover();
+        var sale = sales().getFirst();
+        assertEquals(1, sales().size(), "the seller's payout is not another sale");
+        assertEquals(List.of(l.id(), sellerId, "seller", buyerId, "buyer", 15.0, "tokens", "test item", false),
+                List.of(sale.listingId(), sale.sellerId(), sale.sellerName(), sale.buyerId(), sale.buyerName(), sale.price(), sale.currency(), sale.itemName(), sale.auction()));
+    }
+
+    @Test void anAuctionIsAnnouncedWhenItEndsWithABidAndNotBefore() throws Exception {
+        Listing won = seed(ListingType.AUCTION, "tokens", 50), unsold = seed(ListingType.AUCTION, "tokens", 50);
+        service.placeBid(buyer, won, 60, () -> {});
+        assertTrue(sales().isEmpty(), "a bid is not a sale");
+        sql("UPDATE ra_listings SET expires_at=0"); service.sweepExpired(); service.sweepExpired();
+        assertEquals(1, sales().size(), "an auction without a bid sold nothing");
+        var sale = sales().getFirst();
+        assertEquals(List.of(won.id(), buyerId, 60.0, true), List.of(sale.listingId(), sale.buyerId(), sale.price(), sale.auction()));
+        assertEquals(ListingStatus.EXPIRED, db.getListing(unsold.id()).orElseThrow().status());
+    }
+
+    @Test void aPurchaseWhoseAcknowledgementWasInterruptedIsAnnouncedByRecovery() throws Exception {
+        Listing l = seed(ListingType.BIN, "tokens", 15);
+        var buy = db.transactions().reserveBuy(l.id(), buyerId, "buyer", 15, "fixture").operation();
+        assertTrue(db.transactions().begin(buy.id(), "fixture")); db.transactions().acknowledge(buy.id(), true);
+        sql("UPDATE ra_operations SET updated_at=0 WHERE id='" + buy.id() + "'");
+        service.recover(); service.recover();
+        assertEquals(List.of(l.id()), sales().stream().map(AuctionSoldEvent::listingId).toList());
+    }
+
+    @Test void aPurchaseResolvedAsAppliedFromTheConsoleIsAnnounced() throws Exception {
+        Listing l = seed(ListingType.BIN, "tokens", 15);
+        var buy = db.transactions().reserveBuy(l.id(), buyerId, "buyer", 15, "fixture").operation();
+        assertTrue(db.transactions().begin(buy.id(), "fixture"));
+        sql("UPDATE ra_operations SET updated_at=0 WHERE id='" + buy.id() + "'");
+        var console = mock(org.bukkit.command.ConsoleCommandSender.class); when(console.getName()).thenReturn("CONSOLE");
+        service.recoveryCommand(console, new String[] {"recovery", "resolve", buy.id().toString(), "applied", "confirm"});
+        assertEquals(List.of(l.id()), sales().stream().map(AuctionSoldEvent::listingId).toList());
     }
 
     @Test void slowCurrencyHoldsTheExchangeUntilItAnswers() throws Exception {

@@ -270,19 +270,23 @@ public final class AuctionTransactions {
         }
     }
 
-    /** Claim the terminal state inside the same transaction as all database effects. Idempotent. */
-    public void finish(UUID id) throws SQLException {
-        transaction(c -> finish(c, id));
+    /**
+     * Claim the terminal state inside the same transaction as all database effects. Idempotent.
+     *
+     * @return false when it was already final (another worker finished it)
+     */
+    public boolean finish(UUID id) throws SQLException {
+        return transaction(c -> finish(c, id));
     }
-    private static Void finish(Connection c, UUID id) throws SQLException {
+    private static boolean finish(Connection c, UUID id) throws SQLException {
         // Acquire the write lock before reading, including on SQLite and MySQL REPEATABLE READ.
         int changed = update(c, "UPDATE ra_operations SET updated_at=updated_at+1 WHERE id=? AND state IN ('APPLIED','FAILED')", id);
-        if (changed == 0) return null;
+        if (changed == 0) return false;
         Operation o = get(c, id);
         if (o.state == State.FAILED) {
             if (o.kind == Kind.PAYOUT) {
                 update(c, "UPDATE ra_operations SET state='READY',updated_at=? WHERE id=?", System.currentTimeMillis(), id);
-                return null;
+                return true;
             }
             if (o.kind == Kind.CREATE) update(c, "DELETE FROM ra_listings WHERE id=? AND status='DRAFT'", o.listing);
             if (o.kind == Kind.CAPTURE) update(c, "DELETE FROM ra_collection WHERE id=?", o.collection);
@@ -309,7 +313,7 @@ public final class AuctionTransactions {
         }
         update(c, "UPDATE ra_operations SET state='DONE',updated_at=? WHERE id=?", System.currentTimeMillis(), id);
         release(c, id);
-        return null;
+        return true;
     }
     private static void event(Connection c, UUID player, String type, String name, double amount, String currency) throws SQLException {
         update(c, "INSERT INTO ra_events(player_id,type,item,amount,created_at,currency) VALUES (?,?,?,?,?,?)",
@@ -419,7 +423,8 @@ public final class AuctionTransactions {
         try (Connection c = source.getConnection()) { update(c, upsert, worker, now, now); }
     }
     /** Operator must stop the originating process and verify the external account/inventory first. */
-    public void resolve(UUID id, boolean applied, String operator) throws SQLException {
+    /** @return whether this call finished the operation, not recovery running meanwhile */
+    public boolean resolve(UUID id, boolean applied, String operator) throws SQLException {
         transaction(c -> {
             if (update(c, "UPDATE ra_operations SET updated_at=updated_at+1 WHERE id=? AND state='APPLYING' AND updated_at<?",
                     id, System.currentTimeMillis() - 120_000) != 1) throw new Rejected("not-interrupted");
@@ -434,6 +439,6 @@ public final class AuctionTransactions {
                     UUID.randomUUID(), id, applied ? "applied" : "not-applied", operator, System.currentTimeMillis());
             return null;
         });
-        finish(id);
+        return finish(id);
     }
 }

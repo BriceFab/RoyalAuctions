@@ -1,6 +1,7 @@
 package com.mystipixel.royalauctions.service;
 
 import com.mystipixel.royalauctions.api.AuctionCurrency;
+import com.mystipixel.royalauctions.api.AuctionSoldEvent;
 import com.mystipixel.royalauctions.category.CategoryManager;
 import com.mystipixel.royalauctions.config.PluginConfig;
 import com.mystipixel.royalauctions.currency.Amounts;
@@ -193,6 +194,7 @@ public final class AuctionService {
                     result(buyer, id, outcome);
                     if (outcome == ExternalEffectRunner.Result.COMPLETED) {
                         Listing l = reserved.listing();
+                        sold(l, player, name, reserved.operation().amount());
                         if (money(currency)) econGuard.report(player, name, "buy", l.price(), false, l.sellerId(), l.sellerName(), l.displayName());
                         tell(buyer, "exchange.purchased");
                         // after a relog the purchase simply stays in the collection
@@ -203,6 +205,18 @@ public final class AuctionService {
                 });
             } catch (Exception e) { sync(() -> { failure(buyer, e); if (Players.isCurrent(buyer)) onDone.run(); }); }
         });
+    }
+    /** Main thread, once the sale is committed. */
+    /** A purchase applied outside its own callback (recovery, a resolution from the console) concludes its sale. */
+    private void concluded(AuctionTransactions.Operation o) throws SQLException {
+        if (o.kind() != AuctionTransactions.Kind.BUY) return;
+        Listing l = db.getListing(o.listing()).orElseThrow();
+        sync(() -> sold(l, o.player(), o.playerName(), o.amount()));
+    }
+
+    private void sold(Listing l, UUID buyer, String buyerName, double price) {
+        Bukkit.getPluginManager().callEvent(new AuctionSoldEvent(l.id(), l.sellerId(), l.sellerName(), buyer, buyerName,
+                price, l.currency(), l.displayName(), l.isAuction()));
     }
     private static UUID settlementId(UUID listing) {
         return UUID.nameUUIDFromBytes(("settlement/" + listing).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -497,6 +511,8 @@ public final class AuctionService {
             try {
                 if (transactions.expire(l.id())) {
                     Listing settled = db.getListing(l.id()).orElse(l);
+                    if (settled.status() == ListingStatus.SOLD && settled.topBidderId() != null)
+                        sync(() -> sold(settled, settled.topBidderId(), settled.topBidderName(), settled.currentBid()));
                     eventReady.accept(settled.status() == ListingStatus.SOLD && settled.topBidderId() != null
                             ? settled.topBidderId() : settled.sellerId());
                 }
@@ -518,8 +534,10 @@ public final class AuctionService {
                 try {
                     switch (o.state()) {
                         case APPLIED, FAILED -> {
-                            transactions.finish(o.id());
+                            boolean finished = transactions.finish(o.id());
                             if (o.kind() == AuctionTransactions.Kind.PAYOUT) eventReady.accept(o.player());
+                            // A purchase whose acknowledgement was interrupted concludes its sale here.
+                            if (finished && o.state() == AuctionTransactions.State.APPLIED) concluded(o);
                         }
                         case PREPARED -> transactions.abandon(o.id());
                         case READY -> {
@@ -627,7 +645,16 @@ public final class AuctionService {
             UUID id;
             try { id = UUID.fromString(args[2]); } catch (IllegalArgumentException e) { messages.send(sender, "recovery.invalid-id"); return; }
             async(() -> {
-                try { transactions.resolve(id, args[3].equals("applied"), sender.getName()); sync(() -> messages.send(sender, "recovery.reconciled", "operation", id.toString())); }
+                try {
+                    boolean applied = args[3].equals("applied");
+                    // Recovery may finish it meanwhile: only the call that finished it announces the sale.
+                    boolean finished = transactions.resolve(id, applied, sender.getName());
+                    sync(() -> messages.send(sender, "recovery.reconciled", "operation", id.toString()));
+                    if (applied && finished) {
+                        try { concluded(transactions.get(id)); }
+                        catch (Exception e) { logError("announcing a sale resolved from the console", e); }
+                    }
+                }
                 catch (Exception e) { sync(() -> messages.send(sender, "recovery.refused", "reason",
                         e instanceof AuctionTransactions.Rejected r ? reason(r) : String.valueOf(e.getMessage()))); }
             });
