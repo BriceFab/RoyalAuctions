@@ -1,3 +1,10 @@
+## 2026.50.1 - 2026-12-09
+
+### Fixes
+- check command aliases again after late command registration (`58492a3`)
+- warn when a later plugin takes a command alias (`38022a9`)
+- store the item_name of a listed item so search finds it (`6ee1143`)
+
 ## 2026.50.0 - 2026-12-09
 
 ### Features
