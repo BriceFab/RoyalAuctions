@@ -706,6 +706,8 @@ public final class AuctionService {
 
     private String displayNameOf(ItemStack item) {
         if (item.hasItemMeta() && item.getItemMeta().hasDisplayName()) return truncate(Text.plain(item.getItemMeta().displayName()));
+        // An item named by its item_name component (custom items from other plugins) has no display name.
+        if (item.hasItemMeta() && item.getItemMeta().hasItemName()) return truncate(Text.plain(item.getItemMeta().itemName()));
         String name = item.getType().name().toLowerCase(Locale.ROOT).replace('_', ' ');
         return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
