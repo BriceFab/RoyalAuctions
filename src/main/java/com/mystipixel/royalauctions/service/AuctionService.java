@@ -93,9 +93,18 @@ public final class AuctionService {
     private Component soldName(AuctionTransactions.PaymentContext context) {
         try {
             return ItemSerialization.deserialize(ItemSerialization.fromBase64(context.itemData())).effectiveName();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             plugin.getLogger().warning("Unreadable sold item; the receipt uses its stored name (" + e.getClass().getSimpleName() + ")");
             return Component.text(context.itemName());
+        }
+    }
+    // The listed item's name in the player's language, or its stored name once the item no longer reads.
+    private Component listedName(Listing listing) {
+        try {
+            return listing.item().effectiveName();
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().warning("Unreadable listed item; the message uses its stored name (" + e.getClass().getSimpleName() + ")");
+            return Component.text(listing.displayName());
         }
     }
     private void logError(String what, Throwable e) { plugin.getLogger().log(Level.SEVERE, "Error " + what, e); }
@@ -179,7 +188,7 @@ public final class AuctionService {
                     result(bidder, id, outcome);
                     if (outcome == ExternalEffectRunner.Result.COMPLETED) {
                         Listing l = reserved.listing();
-                        Component itemName = l.item().effectiveName();
+                        Component itemName = listedName(l);
                         messages.send(bidder, "bid.placed", itemName, "amount", format(currency, amount));
                         if (reserved.operation().expiry() > l.expiresAt())
                             messages.send(bidder, "bid.extended", "seconds", String.valueOf(Math.max(1, (reserved.operation().expiry() - System.currentTimeMillis()) / 1000)));
@@ -207,11 +216,14 @@ public final class AuctionService {
                         Listing l = reserved.listing();
                         sold(l, player, name, reserved.operation().amount());
                         if (money(currency)) econGuard.report(player, name, "buy", l.price(), false, l.sellerId(), l.sellerName(), l.displayName());
-                        tell(buyer, "exchange.purchased");
-                        // after a relog the purchase simply stays in the collection
-                        if (config.instantDeliver() && Players.isCurrent(buyer))
+                        // after a relog, or without room, the purchase simply stays in the collection
+                        if (config.instantDeliver() && Players.isCurrent(buyer) && fits(buyer, l)) {
+                            // the claim tells the buyer what they received; "saved in /ah collect" would contradict it
                             claimById(buyer, settlementId(l.id()), () -> { if (Players.isCurrent(buyer)) onDone.run(); });
-                        else if (Players.isCurrent(buyer)) onDone.run();
+                        } else {
+                            tell(buyer, "exchange.purchased");
+                            if (Players.isCurrent(buyer)) onDone.run();
+                        }
                     } else if (Players.isCurrent(buyer)) onDone.run();
                 });
             } catch (Exception e) { sync(() -> { failure(buyer, e); if (Players.isCurrent(buyer)) onDone.run(); }); }
@@ -276,6 +288,8 @@ public final class AuctionService {
         }
         int scale = currencies.scale(currency).orElseThrow();
         if (!Amounts.fits(price, scale)) { tooPrecise(seller, scale); completed.accept(false); return; }
+        // the menu and /ah sell refuse these before capture; this also catches one captured before the check existed
+        if (config.isUntradeable(item)) { tell(seller, "sell.untradeable"); completed.accept(false); return; }
         String category = categories.categorize(item);
         if (!config.canSellCategory(category)) { messages.send(seller, "sell.category-not-allowed", "category", category); completed.accept(false); return; }
         long now = System.currentTimeMillis();
@@ -346,6 +360,14 @@ public final class AuctionService {
                 });
             } catch (Exception e) { sync(() -> { failure(player, e); if (Players.isCurrent(player)) onDone.run(); }); }
         });
+    }
+    // whether the listed item can go straight into the buyer's inventory; an unreadable item waits in collection
+    private static boolean fits(Player player, Listing listing) {
+        try {
+            return hasRoom(player, listing.item());
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
     }
     static boolean hasRoom(Player player, ItemStack item) {
         int remaining = item.getAmount();
@@ -697,6 +719,8 @@ public final class AuctionService {
 
     private String displayNameOf(ItemStack item) {
         if (item.hasItemMeta() && item.getItemMeta().hasDisplayName()) return truncate(Text.plain(item.getItemMeta().displayName()));
+        // An item named by its item_name component (custom items from other plugins) has no display name.
+        if (item.hasItemMeta() && item.getItemMeta().hasItemName()) return truncate(Text.plain(item.getItemMeta().itemName()));
         String name = item.getType().name().toLowerCase(Locale.ROOT).replace('_', ' ');
         return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }

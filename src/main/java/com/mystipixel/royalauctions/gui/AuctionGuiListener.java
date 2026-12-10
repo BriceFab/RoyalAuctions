@@ -22,9 +22,16 @@ public final class AuctionGuiListener implements Listener {
         if (!(holder instanceof AuctionGui gui)) {
             return;
         }
+        // Another plugin already refused this click (RoyalJoin pins its hotbar items this way): a click
+        // in the player's own inventory must not deposit that item. Menu buttons still work.
+        boolean refusedElsewhere = event.isCancelled();
         // Cancel everything, but still forward player-inventory clicks so the create screen can take
         // a deposit; each menu decides what to act on via isTopClick().
         event.setCancelled(true);
+        if (refusedElsewhere && event.getClickedInventory() != event.getView().getTopInventory()) {
+            gui.onRefusedClick(event);
+            return;
+        }
         gui.onClick(event);
     }
 

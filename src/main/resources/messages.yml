@@ -51,6 +51,8 @@ sell:
   too-many: "{prefix}&cYou already have the maximum of &f{max}&c active listings."
   cannot-afford-fee: "{prefix}&cYou need &f{fee}&c to cover the listing fee."
   blacklisted: "{prefix}&cThat item cannot be sold on the Auction House."
+  # Shown for an item tagged by untradeable-pdc-keys in config.yml, e.g. a RoyalJoin hotbar item.
+  untradeable: "{prefix}&cThat item belongs to a server menu and cannot be sold on the Auction House."
   success: "{prefix}&aListed &f{item} &afor &f{price}&a. &7(fee: {fee})"
 
 buy:

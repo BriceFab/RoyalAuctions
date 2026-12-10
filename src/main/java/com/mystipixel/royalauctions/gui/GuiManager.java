@@ -358,6 +358,11 @@ public final class GuiManager {
      */
     public void sell(Player player, int slot, ItemStack item, double price, ListingType type, int hours,
                      String currency, java.util.function.Consumer<Boolean> done) {
+        if (config.isUntradeable(item)) {
+            messages.send(player, "sell.untradeable");
+            done.accept(false);
+            return;
+        }
         UUID seller = player.getUniqueId();
         // Each attempt journals a capture before the slot check.
         if (!quickSales.add(seller)) { done.accept(false); return; }
@@ -406,6 +411,7 @@ public final class GuiManager {
     public void captureCreateItem(Player player, int slot, ItemStack expected) {
         CreateSession s = createSessions.get(player.getUniqueId());
         if (s == null || s.busy() || s.hasItem()) return;
+        if (config.isUntradeable(expected)) { messages.send(player, "sell.untradeable"); return; }
         s.busy(true);
         service.capture(player, slot, expected, id -> {
             s.busy(false);
@@ -414,6 +420,17 @@ public final class GuiManager {
             if (Players.isCurrent(player)) openCreate(player);
         });
     }
+    /**
+     * A create-screen deposit click another plugin already cancelled: nothing is taken, but an
+     * untradeable item gets the same message a normal click on it would.
+     */
+    public void explainRefusedCreateItem(Player player, ItemStack clicked) {
+        CreateSession s = createSessions.get(player.getUniqueId());
+        if (s == null || s.busy() || s.hasItem()) return;
+        if (clicked == null || clicked.isEmpty()) return;
+        if (config.isUntradeable(clicked)) messages.send(player, "sell.untradeable");
+    }
+
     public void removeCreateItem(Player player) {
         CreateSession s = createSessions.get(player.getUniqueId());
         if (s == null || s.busy() || s.collectionId() == null) return;

@@ -26,6 +26,13 @@ public abstract class AuctionGui implements InventoryHolder {
     public void onClose(InventoryCloseEvent event) {
     }
 
+    /**
+     * A player-inventory click another plugin had already cancelled. It must not act on the item, but
+     * a menu may explain why nothing happened.
+     */
+    public void onRefusedClick(InventoryClickEvent event) {
+    }
+
     protected boolean isTopClick(InventoryClickEvent event) {
         return inventory.equals(event.getClickedInventory());
     }

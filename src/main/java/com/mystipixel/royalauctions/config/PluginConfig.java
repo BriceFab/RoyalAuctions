@@ -52,6 +52,7 @@ public final class PluginConfig {
     private SortOrder defaultSort;
     private long expirySweepTicks;
     private int closedRetentionDays;
+    private UntradeableKeys untradeable;
 
     public PluginConfig(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -97,6 +98,9 @@ public final class PluginConfig {
         this.defaultSort = SortOrder.fromString(c.getString("default-sort"), SortOrder.NEWEST);
         this.expirySweepTicks = Math.max(1, c.getLong("expiry-sweep-minutes", 5)) * 60L * 20L;
         this.closedRetentionDays = Math.max(0, c.getInt("closed-retention-days", 90));
+        // an old config.yml without the list still refuses RoyalJoin's hotbar items
+        this.untradeable = UntradeableKeys.parse(c.isList("untradeable-pdc-keys")
+                ? c.getStringList("untradeable-pdc-keys") : UntradeableKeys.DEFAULTS, plugin.getLogger());
 
         loadCurrencies(section(c, "currencies"));
     }
@@ -295,6 +299,11 @@ public final class PluginConfig {
 
     public boolean restrictsSelling() {
         return !sellableCategories.isEmpty();
+    }
+
+    /** Whether the item, or anything inside it, carries a tag from untradeable-pdc-keys. */
+    public boolean isUntradeable(org.bukkit.inventory.ItemStack item) {
+        return untradeable != null && untradeable.refuses(item);
     }
 
     public boolean canSellCategory(String categoryId) {

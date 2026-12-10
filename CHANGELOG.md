@@ -1,3 +1,52 @@
+## 2026.50.1 - 2026-12-09
+
+### Fixes
+- check command aliases again after late command registration (`58492a3`)
+- warn when a later plugin takes a command alias (`38022a9`)
+- store the item_name of a listed item so search finds it (`6ee1143`)
+
+## 2026.50.0 - 2026-12-09
+
+### Features
+- register extra command labels from command-aliases (`e1a2fd5`)
+- list the held item at a fixed price with /ah sell <price> (`0c26bb5`)
+- fire AuctionSoldEvent when a sale is committed (`fa516e3`)
+- price listings in currencies other plugins register (`4d4fb05`)
+- let several servers share one MySQL auction database (`d330561`)
+
+### Fixes
+- release the quick-sale guard when a service call throws (`5d3e84b`)
+- one /ah sell <price> at a time per seller (`997dcb7`)
+- refuse extra /ah sell arguments and report replaced aliases (`98c75ba`)
+- fall back to the stored item name whenever the item cannot be read (`38b4169`)
+- keep a bid's notices and report when the listed item no longer reads (`cb6cf9e`)
+- keep the stored name when a sold item no longer reads, and decode it only for the receipt (`4af5643`)
+- name the sold item in the player's language when earnings are collected (`a708b3e`)
+- read the listed item's name before the fee is taken (`9f5b7da`)
+- show item names in the player's language in chat messages (`cf4df86`)
+- announce a console-resolved sale only when that call finished it (`7194416`)
+- fire AuctionSoldEvent when a purchase is resolved from the console (`5c8ac71`)
+- retry the cross-server notice poll after a failed delivery (`a8b5a57`)
+- keep a browse page loading when one listing's item can't be categorised (`8320252`)
+- categorise stale listings on the main thread and store them in one batch (`cb58063`)
+- keep the legacy payment retry list in memory instead of re-reading the folder every pass (`562b8e9`)
+- prune finished operations and long-gone servers, and index event age (`7ba9ff5`)
+- upsert the recovery heartbeat and skip the notice lookup when no event was added (`2921218`)
+- acknowledge and finish an exchange in one commit (`6a082bb`)
+- count the hub's bids and listings in one query instead of loading them (`b62c4cc`)
+- keep held sale payouts out of the recovery scan and index earnings by player (`4fa263c`)
+- run one browse fetch at a time per menu and size the database threads to the pool (`2c48045`)
+- index price and category browsing and reuse the match count between pages (`4fa7c35`)
+- keep the prune lease across its daily run and stop on a failed index (`e007054`)
+
+### Refactors
+- let the payment journal wait for an effect that answers later (`2daa3e5`)
+
+### Documentation
+- document /ah sell <price> and command-aliases (`8ef4f78`)
+- a failed player-data save is acknowledged, not held (`e61f6a3`)
+- say each server needs its own database for now (`680371d`)
+
 ## 2026.41.2 - 2026-10-11
 
 ### Fixes
