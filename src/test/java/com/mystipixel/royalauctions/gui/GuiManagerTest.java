@@ -102,6 +102,23 @@ class GuiManagerTest {
         }
     }
 
+    @Test void chestMenuOpensWhenAnotherPluginsMenusThrow() {
+        UUID id = UUID.randomUUID();
+        Player player = mock(Player.class);
+        when(player.getUniqueId()).thenReturn(id);
+        AuctionService service = mock(AuctionService.class);
+        AuctionMenus menus = mock(AuctionMenus.class);
+        when(menus.bids(player)).thenThrow(new IllegalStateException("broken menu"));
+        ServicesManager services = mock(ServicesManager.class);
+        when(services.load(AuctionMenus.class)).thenReturn(menus);
+        GuiManager manager = new GuiManager(null, service, null, null, null, null, null, null, null, null);
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServicesManager).thenReturn(services);
+            manager.openBids(player);
+            verify(service).loadBidListings(eq(id), any());
+        }
+    }
+
     private record QuickSell(GuiManager manager, AuctionService service, MessageManager messages, Player player, ItemStack item, PluginConfig config) { }
 
     private QuickSell quickSellSetup() {
@@ -181,6 +198,7 @@ class GuiManagerTest {
 
     @Test void shorthandAmountsAreExact() {
         assertEquals(1001d, GuiManager.parsePositive("1.001k"));
+        assertEquals(2_010_000d, GuiManager.parsePositive("2.01m"));
         assertEquals(1500d, GuiManager.parsePositive("1,500"));
         assertEquals(2_500_000d, GuiManager.parsePositive("2.5m"));
         assertNull(GuiManager.parsePositive("k"));

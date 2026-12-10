@@ -68,8 +68,7 @@ public final class GuiManager {
     }
 
     public void openHub(Player player) {
-        AuctionMenus other = otherMenus();
-        if (other != null && other.hub(player)) return;
+        if (drawnElsewhere(other -> other.hub(player))) return;
         int ticket = ticket(player);
         service.loadHubCounts(player.getUniqueId(), counts -> {
             if (!current(player, ticket)) return;
@@ -84,8 +83,7 @@ public final class GuiManager {
     }
 
     public void openBids(Player player, int page) {
-        AuctionMenus other = otherMenus();
-        if (other != null && other.bids(player)) return;
+        if (drawnElsewhere(other -> other.bids(player))) return;
         int ticket = ticket(player);
         service.loadBidListings(player.getUniqueId(), listings -> {
             if (!current(player, ticket)) return;
@@ -97,8 +95,7 @@ public final class GuiManager {
     }
 
     public void openSeller(Player player, UUID sellerId, String sellerName) {
-        AuctionMenus other = otherMenus();
-        if (other != null && other.seller(player, sellerId, sellerName)) return;
+        if (drawnElsewhere(other -> other.seller(player, sellerId, sellerName))) return;
         int ticket = ticket(player);
         service.loadSellerListings(sellerId, listings -> {
             if (!current(player, ticket)) return;
@@ -114,8 +111,7 @@ public final class GuiManager {
     }
 
     public void openBrowse(Player player, String category, String search, SortOrder sort, int page) {
-        AuctionMenus other = otherMenus();
-        if (other != null && other.browse(player, category, search)) return;
+        if (drawnElsewhere(other -> other.browse(player, category, search))) return;
         // Open first, then fill: the page arrives async and the menu checks it is still open first.
         ticket(player);
         BrowseGui gui = new BrowseGui(this, player, category, search, sort);
@@ -184,8 +180,7 @@ public final class GuiManager {
     }
 
     public void openCollection(Player player, int page) {
-        AuctionMenus other = otherMenus();
-        if (other != null && other.collection(player)) return;
+        if (drawnElsewhere(other -> other.collection(player))) return;
         int ticket = ticket(player);
         service.loadCollection(player.getUniqueId(), items -> {
             if (!current(player, ticket)) return;
@@ -211,8 +206,7 @@ public final class GuiManager {
     }
 
     public void openListings(Player player, int page) {
-        AuctionMenus other = otherMenus();
-        if (other != null && other.listings(player)) return;
+        if (drawnElsewhere(other -> other.listings(player))) return;
         int ticket = ticket(player);
         service.loadSellerListings(player.getUniqueId(), listings -> {
             if (!current(player, ticket)) return;
@@ -239,8 +233,7 @@ public final class GuiManager {
             return;
         }
         // Only on a fresh start: the create flow's own returns keep the chest menu it began in.
-        AuctionMenus other = createSessions.containsKey(player.getUniqueId()) ? null : otherMenus();
-        if (other != null && other.sell(player)) return;
+        if (!createSessions.containsKey(player.getUniqueId()) && drawnElsewhere(other -> other.sell(player))) return;
         ticket(player);
         CreateSession session = createSessions.computeIfAbsent(player.getUniqueId(),
                 k -> new CreateSession(config.defaultDurationHours(), config.defaultType(), offered.getFirst()));
@@ -387,9 +380,20 @@ public final class GuiManager {
         }
     }
 
-    /** The menus another plugin draws instead of these (AuctionMenus), if one is registered. */
-    private AuctionMenus otherMenus() {
-        return Bukkit.getServicesManager().load(AuctionMenus.class);
+    /**
+     * Whether another plugin's menus (AuctionMenus) took this one. If that plugin throws, the chest menu
+     * opens as if none were registered.
+     */
+    private boolean drawnElsewhere(java.util.function.Predicate<AuctionMenus> open) {
+        AuctionMenus other = Bukkit.getServicesManager().load(AuctionMenus.class);
+        if (other == null) return false;
+        try {
+            return open.test(other);
+        } catch (RuntimeException | LinkageError e) {
+            if (plugin != null) plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "The plugin drawing the auction menus failed; opening the chest menu instead.", e);
+            return false;
+        }
     }
 
     public void cancelCreate(Player player) {

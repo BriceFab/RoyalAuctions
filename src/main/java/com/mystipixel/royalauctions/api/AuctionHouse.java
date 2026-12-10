@@ -77,7 +77,7 @@ public interface AuctionHouse {
      */
     OptionalDouble amount(String input);
 
-    /** Whether the currency holds {@code amount} exactly (coins take whole amounts only). */
+    /** Whether the currency holds {@code amount} exactly, within its {@code scale()}. */
     boolean fits(String currency, double amount);
 
     // -- Reads

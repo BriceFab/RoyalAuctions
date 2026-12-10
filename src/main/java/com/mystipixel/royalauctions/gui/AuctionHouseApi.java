@@ -184,8 +184,9 @@ public final class AuctionHouseApi implements AuctionHouse {
     @Override
     public void sell(Player seller, int slot, ItemStack expected, double price, boolean auction, int hours,
                      String currency, Consumer<Boolean> done) {
-        // The create menu only offers the configured durations.
-        if (!durations().contains(hours)) {
+        // The chest menus only ever pass a real slot holding the item, and a configured duration.
+        if (expected == null || expected.isEmpty() || slot < 0 || slot >= seller.getInventory().getSize()
+                || !durations().contains(hours)) {
             menus.messages().send(seller, "exchange.invalid-listing");
             done.accept(false);
             return;
