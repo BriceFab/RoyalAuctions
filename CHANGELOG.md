@@ -1,3 +1,18 @@
+## 2026.50.2 - 2026-12-10
+
+### Features
+- let another plugin draw the menus through AuctionHouse and AuctionMenus (`dba18de`)
+
+### Fixes
+- log which Vault economy is in use (`116c186`)
+- open the chest menu when another plugin's menus fail, and refuse a sale without a real slot and item (`f3f8630`)
+- load after EcoBits and RoyalEconomy (#61) (`227184a`)
+- read k/m/b/t shorthand amounts exactly (`7388871`)
+- show an exact fee, one message on instant delivery, and note settings an old config.yml lacks (`a84e1d7`)
+
+### Other
+- Block RoyalJoin hotbar items from listings (#56) (`699936c`)
+
 ## 2026.50.1 - 2026-12-09
 
 ### Fixes
