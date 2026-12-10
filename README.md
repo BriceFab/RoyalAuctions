@@ -410,6 +410,22 @@ listing ID, seller, buyer, price (before the sale tax), currency ID, item name a
 auction. It cannot be cancelled. A purchase whose acknowledgement a crash interrupted is reported
 when recovery finishes it, so key anything you record on the listing ID.
 
+### Drawing your own menus
+
+A plugin that draws the auction house in its own interface (a custom GUI, a client-side screen)
+registers `com.mystipixel.royalauctions.api.AuctionMenus` with Bukkit's `ServicesManager`.
+RoyalAuctions asks it each time a command or a link opens a menu, and opens its own chest menu when
+the answer is `false` or none is registered.
+
+```java
+getServer().getServicesManager().register(AuctionMenus.class, new MyMenus(), this, ServicePriority.Normal);
+```
+
+Build those menus with `com.mystipixel.royalauctions.api.AuctionHouse`, which RoyalAuctions
+registers once enabled: settings, listings, bids, collection and earnings, and the actions (buy, bid,
+withdraw, claim, sell) with the same checks, payments, journal and messages as the chest menus. Call
+it on the main thread; its callbacks run on the main thread.
+
 ## Storage
 
 ```yaml
