@@ -506,7 +506,7 @@ public final class GuiManager {
     }
 
     // Accepts k/m/b/t shorthand ("5k", "50m", "1.5b") and commas.
-    private Double parsePositive(String input) {
+    static Double parsePositive(String input) {
         if (input == null) {
             return null;
         }
@@ -514,25 +514,18 @@ public final class GuiManager {
         if (s.isEmpty()) {
             return null;
         }
-        double multiplier = 1;
-        char last = s.charAt(s.length() - 1);
-        int idx = "kmbt".indexOf(last);
-        if (idx >= 0) {
-            multiplier = switch (last) {
-                case 'k' -> 1_000d;
-                case 'm' -> 1_000_000d;
-                case 'b' -> 1_000_000_000d;
-                default -> 1_000_000_000_000d; // 't'
-            };
+        // decimal, so "1.001k" is exactly 1001, not 1000.9999999999999
+        int shift = "kmbt".indexOf(s.charAt(s.length() - 1)) + 1;
+        if (shift > 0) {
             s = s.substring(0, s.length() - 1);
         }
         try {
-            double value = Double.parseDouble(s) * multiplier;
-            if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
+            double value = new java.math.BigDecimal(s).scaleByPowerOfTen(3 * shift).doubleValue();
+            if (Double.isInfinite(value) || value <= 0) {
                 return null;
             }
             return value;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException | ArithmeticException e) {
             return null;
         }
     }
