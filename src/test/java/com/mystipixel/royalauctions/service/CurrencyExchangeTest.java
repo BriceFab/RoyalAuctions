@@ -287,6 +287,17 @@ class CurrencyExchangeTest {
         assertTrue(tokens.calls.isEmpty()); assertTrue(db.transactions().pending(50).isEmpty());
     }
 
+    // the menu and /ah sell refuse it before capture; this covers one captured before the check existed
+    @Test void anUntradeableItemIsNotListed() throws Exception {
+        ItemStack item = mock(ItemStack.class); when(item.getType()).thenReturn(Material.STONE);
+        when(config.isUntradeable(item)).thenReturn(true);
+        List<Boolean> listed = new ArrayList<>();
+        service.createListing(seller, UUID.randomUUID(), item, 10, ListingType.BIN, 60_000, "tokens", listed::add);
+        assertEquals(List.of(false), listed);
+        verify(messages).send(seller, "sell.untradeable", new String[0]);
+        assertTrue(tokens.calls.isEmpty());
+    }
+
     @Test void bidIncrementsAreRoundedUpToTheCurrency() {
         when(config.bidIncrementPercent()).thenReturn(0.05);
         assertEquals(62, service.bidIncrement("tokens", 1234));

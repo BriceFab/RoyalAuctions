@@ -288,6 +288,8 @@ public final class AuctionService {
         }
         int scale = currencies.scale(currency).orElseThrow();
         if (!Amounts.fits(price, scale)) { tooPrecise(seller, scale); completed.accept(false); return; }
+        // the menu and /ah sell refuse these before capture; this also catches one captured before the check existed
+        if (config.isUntradeable(item)) { tell(seller, "sell.untradeable"); completed.accept(false); return; }
         String category = categories.categorize(item);
         if (!config.canSellCategory(category)) { messages.send(seller, "sell.category-not-allowed", "category", category); completed.accept(false); return; }
         long now = System.currentTimeMillis();

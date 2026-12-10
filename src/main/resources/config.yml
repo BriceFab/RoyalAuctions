@@ -179,6 +179,14 @@ default-sort: NEWEST
 # skipped) or replaced; both log a warning. Restart to apply.
 command-aliases: []
 
+# Persistent-data tags that keep an item off the Auction House, as namespace:key,
+# or namespace:* for any tag a plugin sets. RoyalJoin's hotbar menu items carry
+# royaljoin:item-id; it hands out a fresh one when it goes missing, so a listed
+# one would be a free copy. Leave this out and that default still applies; set
+# it to [] to turn the check off. Shulker boxes and bundles are searched too.
+untradeable-pdc-keys:
+  - royaljoin:item-id
+
 # How often (in minutes) the plugin sweeps for expired listings.
 expiry-sweep-minutes: 5
 
