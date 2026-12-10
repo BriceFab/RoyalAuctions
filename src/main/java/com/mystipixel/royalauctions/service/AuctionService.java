@@ -93,7 +93,7 @@ public final class AuctionService {
     private Component soldName(AuctionTransactions.PaymentContext context) {
         try {
             return ItemSerialization.deserialize(ItemSerialization.fromBase64(context.itemData())).effectiveName();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             plugin.getLogger().warning("Unreadable sold item; the receipt uses its stored name (" + e.getClass().getSimpleName() + ")");
             return Component.text(context.itemName());
         }
@@ -102,7 +102,7 @@ public final class AuctionService {
     private Component listedName(Listing listing) {
         try {
             return listing.item().effectiveName();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             plugin.getLogger().warning("Unreadable listed item; the message uses its stored name (" + e.getClass().getSimpleName() + ")");
             return Component.text(listing.displayName());
         }
