@@ -266,7 +266,7 @@ class CurrencyExchangeTest {
         verify(vault).deposit(seller, 50);
         assertEquals(List.of("deposit " + sellerId + " 15.0", "deposit " + sellerId + " 30.0"),
                 tokens.calls.stream().filter(c -> c.startsWith("deposit")).toList());
-        verify(messages).send(seller, "collection.earnings-claimed", "amount", "15 tokens", "item", "test item");
+        verify(messages).send(eq(seller), eq("collection.earnings-claimed"), any(net.kyori.adventure.text.Component.class), eq("amount"), eq("15 tokens"));
         assertTrue(db.transactions().unclaimedEarnings(sellerId).isEmpty());
     }
 
