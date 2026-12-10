@@ -14,6 +14,7 @@ import com.mystipixel.royalauctions.search.EnchantmentIndex;
 import com.mystipixel.royalauctions.util.Players;
 import com.mystipixel.royalauctions.util.Text;
 import com.mystipixel.royalcommon.storage.Lease;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -88,6 +89,24 @@ public final class AuctionService {
     // Refused once shutdown begins; work already under way still completes.
     private void async(Runnable r) { if (!workers.closing()) workers.async(r); }
     private void sync(Runnable r) { workers.sync(r); }
+    // The sold item's name in the player's language, or its stored name once the item no longer reads.
+    private Component soldName(AuctionTransactions.PaymentContext context) {
+        try {
+            return ItemSerialization.deserialize(ItemSerialization.fromBase64(context.itemData())).effectiveName();
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().warning("Unreadable sold item; the receipt uses its stored name (" + e.getClass().getSimpleName() + ")");
+            return Component.text(context.itemName());
+        }
+    }
+    // The listed item's name in the player's language, or its stored name once the item no longer reads.
+    private Component listedName(Listing listing) {
+        try {
+            return listing.item().effectiveName();
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().warning("Unreadable listed item; the message uses its stored name (" + e.getClass().getSimpleName() + ")");
+            return Component.text(listing.displayName());
+        }
+    }
     private void logError(String what, Throwable e) { plugin.getLogger().log(Level.SEVERE, "Error " + what, e); }
     private void tell(Player player, String key, String... values) { if (player.isOnline()) messages.send(player, key, values); }
     private void failure(Player player, Exception e) { failure(player, e, null); }
@@ -169,12 +188,13 @@ public final class AuctionService {
                     result(bidder, id, outcome);
                     if (outcome == ExternalEffectRunner.Result.COMPLETED) {
                         Listing l = reserved.listing();
-                        messages.send(bidder, "bid.placed", "item", l.displayName(), "amount", format(currency, amount));
+                        Component itemName = listedName(l);
+                        messages.send(bidder, "bid.placed", itemName, "amount", format(currency, amount));
                         if (reserved.operation().expiry() > l.expiresAt())
                             messages.send(bidder, "bid.extended", "seconds", String.valueOf(Math.max(1, (reserved.operation().expiry() - System.currentTimeMillis()) / 1000)));
                         if (money(currency)) econGuard.report(player, name, "bid", amount, false, l.sellerId(), l.sellerName(), l.displayName());
                         Player seller = Bukkit.getPlayer(l.sellerId());
-                        if (seller != null) messages.send(seller, "bid.new-bid-seller", "item", l.displayName(), "amount", format(currency, amount), "bidder", name);
+                        if (seller != null) messages.send(seller, "bid.new-bid-seller", itemName, "amount", format(currency, amount), "bidder", name);
                     }
                     if (Players.isCurrent(bidder)) onDone.run();
                 });
@@ -268,6 +288,7 @@ public final class AuctionService {
         String category = categories.categorize(item);
         if (!config.canSellCategory(category)) { messages.send(seller, "sell.category-not-allowed", "category", category); completed.accept(false); return; }
         long now = System.currentTimeMillis();
+        Component itemName = item.effectiveName();
         Listing listing = new Listing(UUID.randomUUID(), seller.getUniqueId(), seller.getName(), ItemSerialization.serialize(item),
                 displayNameOf(item), category, tiers.tierOf(item), type, price, now, Math.addExact(now, duration), ListingStatus.DRAFT, 0, null, null, 0,
                 EnchantmentIndex.of(item), currency);
@@ -280,7 +301,7 @@ public final class AuctionService {
                 effects.executeAsync(id, () -> debit(seller, currency, fee, id), outcome -> {
                     result(seller, id, outcome);
                     if (outcome == ExternalEffectRunner.Result.COMPLETED)
-                        messages.send(seller, "sell.success", "item", listing.displayName(), "price", format(currency, price), "fee", format(currency, fee));
+                        messages.send(seller, "sell.success", itemName, "price", format(currency, price), "fee", format(currency, fee));
                     // Even a pending operation retains the item in durable custody. The session is closed.
                     completed.accept(outcome != ExternalEffectRunner.Result.DECLINED);
                 });
@@ -329,7 +350,7 @@ public final class AuctionService {
                     return true;
                 }, outcome -> {
                     result(player, r.operation().id(), outcome);
-                    if (outcome == ExternalEffectRunner.Result.COMPLETED) messages.send(player, "collection.claimed", "item", displayNameOf(r.item().item()));
+                    if (outcome == ExternalEffectRunner.Result.COMPLETED) messages.send(player, "collection.claimed", r.item().item().effectiveName());
                     if (Players.isCurrent(player)) onDone.run();
                 });
             } catch (Exception e) { sync(() -> { failure(player, e); if (Players.isCurrent(player)) onDone.run(); }); }
@@ -624,9 +645,9 @@ public final class AuctionService {
                         continue;
                     }
                     sync(() -> pay(o, context, outcome -> {
-                        if (outcome == ExternalEffectRunner.Result.COMPLETED)
-                            tell(player, "collection.earnings-claimed", "amount", format(o.currency(), o.amount()), "item", context.itemName());
-                        else result(player, o.id(), outcome);
+                        if (outcome != ExternalEffectRunner.Result.COMPLETED) result(player, o.id(), outcome);
+                        else if (player.isOnline()) messages.send(player, "collection.earnings-claimed", soldName(context),
+                                "amount", format(o.currency(), o.amount()));
                         if (remaining.decrementAndGet() == 0 && Players.isCurrent(player)) onDone.run();
                     }));
                 }
