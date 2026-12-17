@@ -86,6 +86,11 @@ public final class AuctionHouseApi implements AuctionHouse {
     }
 
     @Override
+    public double fee(Player seller, String currency, double price) {
+        return menus.service().listingFee(currency, price, menus.service().feeMultiplier(seller));
+    }
+
+    @Override
     public int listingLimit(Player seller) {
         return menus.service().listingLimit(seller);
     }

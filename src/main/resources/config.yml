@@ -64,9 +64,13 @@ listings:
   # to its decimals. Non-refundable.
   #   percent: fraction of the sale price (0.02 = 2%)
   #   minimum: floor for the fee regardless of percent
+  #   mayor-multiplier-min / -max: with RoyalMayors, how far a mayor perk may change the fee
+  #     (0.25 = down to a quarter). The minimum scales too, but a fee never drops below 0.01.
   fee:
     percent: 0.02
     minimum: 5.0
+    mayor-multiplier-min: 0.25
+    mayor-multiplier-max: 1.0
   # true: purchases go straight into the buyer's inventory when there is room,
   # overflowing to the collection. false: all purchases go to the collection.
   instant-deliver-purchases: true

@@ -36,6 +36,8 @@ public final class PluginConfig {
     private double maxPrice;
     private double feePercent;
     private double feeMinimum;
+    private double feeMayorMin;
+    private double feeMayorMax;
     private boolean instantDeliver;
     private boolean manualEarnings;
     // Enabled currency ids: money first, then config order.
@@ -78,6 +80,8 @@ public final class PluginConfig {
         ConfigurationSection fee = section(listings, "fee");
         this.feePercent = fee.getDouble("percent", 0.02);
         this.feeMinimum = fee.getDouble("minimum", 5.0);
+        this.feeMayorMin = fee.getDouble("mayor-multiplier-min", 0.25);
+        this.feeMayorMax = fee.getDouble("mayor-multiplier-max", 1.0);
 
         loadDurations(listings);
         this.defaultDurationHours = listings.getInt("default-duration-hours", 24);
@@ -321,6 +325,16 @@ public final class PluginConfig {
 
     public double feeMinimum() {
         return feeMinimum;
+    }
+
+    /** Lowest RoyalMayors fee multiplier honoured; zero, negative or unreadable means 0.25. */
+    public double feeMayorMin() {
+        return feeMayorMin > 0 && Double.isFinite(feeMayorMin) ? feeMayorMin : 0.25;
+    }
+
+    /** Highest RoyalMayors fee multiplier honoured; never below {@link #feeMayorMin()}. */
+    public double feeMayorMax() {
+        return Double.isFinite(feeMayorMax) ? Math.max(feeMayorMax, feeMayorMin()) : 1.0;
     }
 
     public double minPrice() {

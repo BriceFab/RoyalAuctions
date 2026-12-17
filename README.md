@@ -21,6 +21,7 @@ Part of a suite with [RoyalBank](https://github.com/joogiebear/RoyalBank),
 - [Categories](#categories)
 - [Item tiers](#item-tiers)
 - [Confirmations](#confirmations)
+- [Mayor fee discounts](#mayor-fee-discounts)
 - [Currencies](#currencies)
 - [Storage](#storage)
 - [Reliability and recovery](#reliability-and-recovery)
@@ -37,7 +38,7 @@ Part of a suite with [RoyalBank](https://github.com/joogiebear/RoyalBank),
 |---|---|
 | **Server** | Paper 26.2 or newer (Java 25) |
 | **Required** | Vault **and an economy provider** (EssentialsX, CMI, an EcoBits currency with `vault: true`, …) |
-| **Optional** | eco suite, PlaceholderAPI, EconGuard, Citizens |
+| **Optional** | eco suite, PlaceholderAPI, EconGuard, Citizens, RoyalMayors |
 
 The eco suite is entirely optional. Without it you lose custom-item categorisation and the tier
 filter; everything else works, and the plugin never touches an eco class.
@@ -355,6 +356,15 @@ refunds are still paid at once, and turning the option off pays out whatever is 
 Existing installs keep their `gui/collection.yml`; copy the `earnings` slot from the bundled file to
 get the button (effect `ah_claim_earnings`, placeholder `%earnings%`).
 
+## Mayor fee discounts
+
+With RoyalMayors installed, a mayor perk can change a seller's listing fee. The percent part and
+`listings.fee.minimum` are both multiplied, so a halved fee also halves the minimum. The multiplier is
+kept within `listings.fee.mayor-multiplier-min` (default `0.25`) and `mayor-multiplier-max` (default
+`1.0`), and a fee that isn't zero never drops below 0.01 (or 1 in a currency without decimals). The
+confirm screen shows the discounted fee and confirming charges exactly that. Without RoyalMayors,
+fees are unchanged.
+
 ## Currencies
 
 Listings are priced in Vault money by default. Other plugins can add currencies: each listing keeps
@@ -379,7 +389,9 @@ currencies:
   it wait; they are never paid in another currency.
 - Sorting by price keeps each currency's listings together: currencies by id, then price within each.
 - Unclaimed earnings, the collection button and join reminders show one total per currency.
-- EconGuard reports and its trade veto only cover money.
+- EconGuard reports and its trade veto only cover money. With an EconGuard that values items
+  (2026.50.4 or newer) each money sale is reported with its item, so a listing sold far below or far
+  above the item's worth is checked for the difference instead of the full price.
 - Existing installs keep their `gui/` files: copy the `currency` slot from the bundled `create.yml`
   (effect `ah_toggle_currency`). In `browse.yml`, `%price_formatted%` and `%starting_price_formatted%`
   are in the listing's currency, while `%price%` stays a bare number. In `messages.yml`,

@@ -1,8 +1,10 @@
 package com.mystipixel.royalauctions.hooks;
 
 import org.bukkit.Bukkit;
+import org.bukkit.inventory.ItemStack;
 
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
@@ -19,13 +21,18 @@ public final class EconGuardHook {
 
     private final Method bridge;
     private final Method veto;
+    private final Method purchaseBridge;
+    private final Method saleBridge;
     private final Logger logger;
     private final AtomicBoolean vetoFailureLogged = new AtomicBoolean();
+    private final AtomicBoolean purchaseFailureLogged = new AtomicBoolean();
 
     public EconGuardHook(Logger logger) {
         this.logger = logger;
         Method resolved = null;
         Method resolvedVeto = null;
+        Method resolvedPurchase = null;
+        Method resolvedSale = null;
         if (Bukkit.getPluginManager().isPluginEnabled("EconGuard")) {
             try {
                 Class<?> econGuard = Class.forName("com.mystipixel.econguard.api.EconGuard");
@@ -33,6 +40,16 @@ public final class EconGuardHook {
                         UUID.class, String.class, String.class, String.class,
                         double.class, boolean.class, double.class,
                         UUID.class, String.class, String.class, String.class);
+                try {
+                    resolvedPurchase = econGuard.getMethod("recordPurchase", UUID.class, String.class, UUID.class,
+                            String.class, String.class, double.class, List.class, String.class);
+                    resolvedSale = econGuard.getMethod("recordSaleIncome", UUID.class, String.class, String.class,
+                            String.class, double.class, UUID.class, String.class, String.class, List.class);
+                } catch (NoSuchMethodException oldEconGuard) {
+                    // Predates weighing sales: money is still reported.
+                    resolvedPurchase = null;
+                    resolvedSale = null;
+                }
                 try {
                     resolvedVeto = econGuard.getMethod("allowTrade", UUID.class);
                 } catch (NoSuchMethodException oldEconGuard) {
@@ -44,6 +61,8 @@ public final class EconGuardHook {
         }
         this.bridge = resolved;
         this.veto = resolvedVeto;
+        this.purchaseBridge = resolvedPurchase;
+        this.saleBridge = resolvedSale;
     }
 
     public boolean isPresent() {
@@ -69,6 +88,49 @@ public final class EconGuardHook {
             }
             return true;
         }
+    }
+
+    /**
+     * Tells EconGuard what a buyer got for {@code paid}, so an item sold far below its worth is seen as
+     * the gift it is. Does nothing on an EconGuard that does not weigh sales. Never throws.
+     */
+    public void purchased(UUID buyer, String buyerName, UUID seller, String sellerName, double paid,
+                          ItemStack item, String itemName) {
+        if (purchaseBridge == null || item == null) {
+            return;
+        }
+        try {
+            purchaseBridge.invoke(null, buyer, buyerName, seller, sellerName, SOURCE_AUCTION, paid,
+                    List.of(item), describe(item, itemName));
+        } catch (Throwable failure) {
+            if (purchaseFailureLogged.compareAndSet(false, true)) {
+                logger.log(Level.WARNING, "EconGuard could not be told what a buyer received; sales are still"
+                        + " reported by their payout. Further failures are not logged.", failure);
+            }
+        }
+    }
+
+    /**
+     * Reports a seller's payout with the item it was for, so EconGuard checks what was paid above the
+     * item's worth. Falls back to the plain money report when EconGuard is older or the item is unknown.
+     */
+    public void saleIncome(UUID seller, String sellerName, String action, double amount,
+                           UUID buyer, String buyerName, String itemName, ItemStack item) {
+        if (saleBridge != null && item != null) {
+            try {
+                saleBridge.invoke(null, seller, sellerName, SOURCE_AUCTION, action, amount, buyer, buyerName,
+                        itemName, List.of(item));
+                return;
+            } catch (Throwable failed) {
+                // report it the plain way rather than lose the row
+            }
+        }
+        report(seller, sellerName, action, amount, true, buyer, buyerName, itemName);
+    }
+
+    private static String describe(ItemStack item, String itemName) {
+        String text = item.getAmount() + "x " + item.getType().name();
+        return itemName == null || itemName.isBlank() ? text : text + " \"" + itemName + "\"";
     }
 
     /**

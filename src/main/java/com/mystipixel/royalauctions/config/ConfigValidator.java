@@ -23,6 +23,14 @@ public final class ConfigValidator {
         } else if (config.feePercent() > 1) {
             warn("listings.fee.percent is " + config.feePercent() + "; expected a fraction between 0 and 1 (e.g. 0.02 = 2%).");
         }
+        double mayorMin = plugin.getConfig().getDouble("listings.fee.mayor-multiplier-min", 0.25);
+        double mayorMax = plugin.getConfig().getDouble("listings.fee.mayor-multiplier-max", 1.0);
+        if (!(mayorMin > 0)) {
+            warn("listings.fee.mayor-multiplier-min is " + mayorMin + "; it must be above 0. Using 0.25.");
+        }
+        if (mayorMax < config.feeMayorMin()) {
+            warn("listings.fee.mayor-multiplier-max is below mayor-multiplier-min; using " + config.feeMayorMin() + ".");
+        }
         if (config.feeMinimum() < 0) {
             warn("listings.fee.minimum is negative; it will act as no minimum fee.");
         }

@@ -332,6 +332,35 @@ class CurrencyExchangeTest {
         assertEquals("withdraw " + sellerId + " 7.0", tokens.calls.getLast());
     }
 
+    @Test void mayorFeeMultiplierIsClampedAndExactlyOneWithoutAPerk() {
+        assertEquals(1.0, AuctionService.clampFeeMultiplier(1.0, 1.5, 2.0), "no perk ignores the clamp");
+        assertEquals(1.0, AuctionService.clampFeeMultiplier(Double.NaN, 0.25, 1.0));
+        assertEquals(0.25, AuctionService.clampFeeMultiplier(0.05, 0.25, 1.0));
+        assertEquals(1.0, AuctionService.clampFeeMultiplier(3.0, 0.25, 1.0));
+        assertEquals(0.5, AuctionService.clampFeeMultiplier(0.5, 0.25, 1.0));
+    }
+
+    // the confirm screen reads the multiplier; the charge uses that value even if the perk has changed since
+    @Test void aListingChargesTheFeeMultiplierItWasShownWith() throws Exception {
+        when(config.feePercent()).thenReturn(0.07); when(config.canSellCategory(any())).thenReturn(true);
+        when(config.feeMayorMin()).thenReturn(0.25); when(config.feeMayorMax()).thenReturn(1.0);
+        service.feeModifier(player -> 0.5);
+        double shown = service.feeMultiplier(seller);
+        assertEquals(0.5, shown);
+        assertEquals(3.5, service.listingFee("money", 100, shown));
+        assertEquals(7, service.listingFee("money", 100), "the old call has no player and no discount");
+        service.feeModifier(player -> 0.1);
+        var captured = db.transactions().reserveCapture(sellerId, "seller", bytes, "fixture").operation(); complete(captured);
+        ItemStack item = mock(ItemStack.class); when(item.getType()).thenReturn(Material.STONE);
+        List<Boolean> listed = new ArrayList<>();
+        try (var serialization = mockStatic(ItemSerialization.class,
+                call -> call.getMethod().getName().equals("serialize") ? bytes : call.callRealMethod())) {
+            service.createListing(seller, captured.collection(), item, 100, ListingType.BIN, 60_000, "tokens", shown, listed::add);
+        }
+        assertEquals(List.of(true), listed);
+        assertEquals("withdraw " + sellerId + " 4.0", tokens.calls.getLast(), "3.5 rounded up to whole tokens");
+    }
+
     // Vault's fractionalDigits() is -1 when the economy does not round: nothing is refused or rounded, and still no binary noise.
     @Test void moneyFromAnEconomyThatDoesNotRoundKeepsEveryDigit() throws Exception {
         when(vault.fractionalDigits()).thenReturn(-1); currencies.refresh(List.of(tokens));

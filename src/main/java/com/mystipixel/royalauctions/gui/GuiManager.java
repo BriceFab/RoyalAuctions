@@ -301,7 +301,8 @@ public final class GuiManager {
         ListingType type = s.type();
         long durationMillis = config.durationMillisFor(s.durationHours());
         s.busy(true);
-        service.createListing(player, s.collectionId(), item, price, type, durationMillis, s.currency(), listed -> {
+        service.createListing(player, s.collectionId(), item, price, type, durationMillis, s.currency(),
+                s.feeMultiplier(), listed -> {
             s.busy(false);
             if (createSessions.get(uuid) != s) return;
             if (listed) {
@@ -360,11 +361,13 @@ public final class GuiManager {
         // Each attempt journals a capture before the slot check.
         if (!quickSales.add(seller)) { done.accept(false); return; }
         long duration = config.durationMillisFor(hours);
+        // read now, on the main thread; the listing is made after the item is in custody
+        double feeMultiplier = service.feeMultiplier(player);
         try {
             service.capture(player, slot, item, collection -> {
                 if (collection == null) { quickSales.remove(seller); done.accept(false); return; }
                 try {
-                    service.createListing(player, collection, item, price, type, duration, currency, listed -> {
+                    service.createListing(player, collection, item, price, type, duration, currency, feeMultiplier, listed -> {
                         quickSales.remove(seller);
                         if (listed) done.accept(true);
                         else service.claimById(player, collection, () -> done.accept(false));

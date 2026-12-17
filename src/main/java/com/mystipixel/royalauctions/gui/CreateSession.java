@@ -21,11 +21,21 @@ public final class CreateSession {
     private ListingType type;
     private boolean awaitingPrice;
     private String currency;
+    // the RoyalMayors fee multiplier the confirm screen showed, so the charge uses the same one
+    private double feeMultiplier = 1.0;
 
     public CreateSession(int durationHours, ListingType type, String currency) {
         this.durationHours = durationHours;
         this.type = type;
         this.currency = currency;
+    }
+
+    public double feeMultiplier() {
+        return feeMultiplier;
+    }
+
+    public void feeMultiplier(double feeMultiplier) {
+        this.feeMultiplier = feeMultiplier;
     }
 
     public String currency() {

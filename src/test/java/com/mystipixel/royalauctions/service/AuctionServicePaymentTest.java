@@ -84,6 +84,7 @@ class AuctionServicePaymentTest {
         service.purchase(buyer, seed(ListingType.BIN), () -> {}); service.recover();
         assertEquals(AuctionTransactions.State.READY, owed().state()); assertEquals(1, db.collectionItems(buyerId).size());
         verify(guard, never()).report(eq(sellerId), any(), eq("sale"), anyDouble(), eq(true), any(), any(), any());
+        verify(guard, never()).saleIncome(eq(sellerId), any(), any(), anyDouble(), any(), any(), any(), any());
         verify(vault).withdraw(buyer, 50); verify(vault).deposit(seller, 50);
     }
     @Test void pendingSellerCreditRetriesAfterRestartWithoutChargingBuyerAgain() throws Exception {
@@ -92,7 +93,9 @@ class AuctionServicePaymentTest {
         db.close(); open(); sql("UPDATE ra_operations SET updated_at=0 WHERE state='READY'"); service.recover(); service.recover();
         verify(vault).withdraw(buyer, 50); verify(vault, times(2)).deposit(seller, 50);
         assertTrue(db.transactions().pending(50).isEmpty());
-        verify(guard).report(eq(sellerId), eq("seller"), eq("sale"), eq(50d), eq(true), eq(buyerId), eq("buyer"), eq("test item"));
+        // the payout goes to EconGuard with the item it was for, once
+        verify(guard).saleIncome(eq(sellerId), eq("seller"), eq("sale"), eq(50d), eq(buyerId), eq("buyer"), eq("test item"), any());
+
     }
     @Test void rejectedOutbidRefundIsPersistedWithoutClaimingRefundSuccess() throws Exception {
         Listing l = seed(ListingType.AUCTION);

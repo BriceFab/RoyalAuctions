@@ -47,6 +47,8 @@ public final class AuctionService {
     private final Workers workers;
     private final PendingPayments legacyPayments;
     private final AtomicBoolean recovering = new AtomicBoolean();
+    // RoyalMayors' auction_fee multiplier for a player, 1.0 without it; read on the main thread only
+    private volatile java.util.function.ToDoubleFunction<UUID> feeModifier = player -> 1.0;
     private long lastRecoveryWarning;
     private volatile int activeCache;
     private Consumer<UUID> eventReady = id -> {};
@@ -240,6 +242,11 @@ public final class AuctionService {
     private void sold(Listing l, UUID buyer, String buyerName, double price) {
         Bukkit.getPluginManager().callEvent(new AuctionSoldEvent(l.id(), l.sellerId(), l.sellerName(), buyer, buyerName,
                 price, l.currency(), l.displayName(), l.isAuction()));
+        if (money(l.currency())) {
+            ItemStack item = null;
+            try { item = l.item(); } catch (Throwable unreadable) { /* reported without its worth */ }
+            econGuard.purchased(buyer, buyerName, l.sellerId(), l.sellerName(), price, item, l.displayName());
+        }
     }
     private static UUID settlementId(UUID listing) {
         return UUID.nameUUIDFromBytes(("settlement/" + listing).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -273,8 +280,39 @@ public final class AuctionService {
         });
     }
 
+    /** Where the RoyalMayors fee multiplier comes from; without a call every fee is the plain one. */
+    public void feeModifier(java.util.function.ToDoubleFunction<UUID> source) {
+        this.feeModifier = source;
+    }
+
+    /**
+     * The seller's fee multiplier from RoyalMayors, clamped to {@code listings.fee.mayor-multiplier-min/max}.
+     * Exactly 1.0 when no perk applies. Main thread: read it when the fee is shown and carry it to the charge.
+     */
+    public double feeMultiplier(Player seller) {
+        if (seller == null) return 1.0;
+        return clampFeeMultiplier(feeModifier.applyAsDouble(seller.getUniqueId()), config.feeMayorMin(), config.feeMayorMax());
+    }
+
+    static double clampFeeMultiplier(double raw, double min, double max) {
+        if (raw == 1.0 || !(raw > 0) || Double.isInfinite(raw)) return 1.0;
+        return Math.max(min, Math.min(max, raw));
+    }
+
+    /** Lists with the seller's fee multiplier read now; call on the main thread. */
     public void createListing(Player seller, UUID collection, ItemStack item, double price, ListingType type,
                               long duration, String currency, Consumer<Boolean> completed) {
+        createListing(seller, collection, item, price, type, duration, currency, feeMultiplier(seller), completed);
+    }
+
+    /**
+     * {@code feeMultiplier} is the one the seller was shown the fee with ({@link #feeMultiplier}), so the
+     * charge matches the confirm screen even if the mayor's perks changed in between.
+     */
+    public void createListing(Player seller, UUID collection, ItemStack item, double price, ListingType type,
+                              long duration, String currency, double feeMultiplier, Consumer<Boolean> completed) {
+        // callers outside this plugin may pass any value; keep it inside the configured mayor bounds
+        feeMultiplier = clampFeeMultiplier(feeMultiplier, config.feeMayorMin(), config.feeMayorMax());
         // Menus reach this too, not only /ah sell, so the permission is enforced here.
         if (!seller.hasPermission("royalauctions.sell")) {
             tell(seller, "general.no-permission"); completed.accept(false); return;
@@ -297,7 +335,7 @@ public final class AuctionService {
         Listing listing = new Listing(UUID.randomUUID(), seller.getUniqueId(), seller.getName(), ItemSerialization.serialize(item),
                 displayNameOf(item), category, tiers.tierOf(item), type, price, now, Math.addExact(now, duration), ListingStatus.DRAFT, 0, null, null, 0,
                 EnchantmentIndex.of(item), currency);
-        double fee = listingFee(currency, price);
+        double fee = listingFee(currency, price, feeMultiplier);
         int limit = listingLimit(seller);
         async(() -> {
             try {
@@ -317,6 +355,11 @@ public final class AuctionService {
     /** The listing fee in the listing's currency, rounded up to its scale. */
     public double listingFee(String currency, double price) {
         return Amounts.share(price, config.feePercent(), config.feeMinimum(), currencies.scale(currency));
+    }
+
+    /** The listing fee times a mayor {@code multiplier} (see {@link #feeMultiplier}); the plain fee at 1. */
+    public double listingFee(String currency, double price, double multiplier) {
+        return Amounts.share(price, config.feePercent(), config.feeMinimum(), multiplier, currencies.scale(currency));
     }
 
     /**
@@ -604,8 +647,16 @@ public final class AuctionService {
                 boolean refund = "OUTBID".equals(o.note());
                 UUID counterparty = refund ? null : context.buyer();
                 String counterpartyName = counterparty == null ? null : Bukkit.getOfflinePlayer(counterparty).getName();
-                econGuard.report(o.player(), o.playerName(), refund ? "bid-refund" : context.auction() ? "auction-sale" : "sale",
-                        o.amount(), true, counterparty, counterpartyName, context.itemName());
+                if (refund) {
+                    econGuard.report(o.player(), o.playerName(), "bid-refund", o.amount(), true, null, null, context.itemName());
+                } else {
+                    ItemStack sold = null;
+                    try {
+                        if (context.itemData() != null) sold = ItemSerialization.deserialize(ItemSerialization.fromBase64(context.itemData()));
+                    } catch (Throwable unreadable) { /* reported without its worth */ }
+                    econGuard.saleIncome(o.player(), o.playerName(), context.auction() ? "auction-sale" : "sale",
+                            o.amount(), counterparty, counterpartyName, context.itemName(), sold);
+                }
             }
             then.accept(outcome);
         });

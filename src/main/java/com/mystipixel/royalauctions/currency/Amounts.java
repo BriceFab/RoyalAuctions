@@ -31,6 +31,28 @@ public final class Amounts {
         return (scale.isPresent() ? rounded(share, scale.getAsInt()) : share).doubleValue();
     }
 
+    /** The smallest fee a mayor discount can leave when the configured fee is not zero. */
+    public static final BigDecimal LEAST_DISCOUNTED_FEE = new BigDecimal("0.01");
+
+    /**
+     * {@link #share(double, double, double, OptionalInt)} times {@code multiplier}, so the percent part and the
+     * floor scale together, then rounded up once. A fee that is not zero stays at least
+     * {@link #LEAST_DISCOUNTED_FEE} before rounding. A multiplier of 1, or one that isn't a positive number,
+     * gives exactly the plain share.
+     */
+    public static double share(double amount, double rate, double floor, double multiplier, OptionalInt scale) {
+        if (multiplier == 1.0 || !(multiplier > 0) || Double.isInfinite(multiplier)) {
+            return share(amount, rate, floor, scale);
+        }
+        BigDecimal plain = BigDecimal.valueOf(amount).multiply(BigDecimal.valueOf(rate))
+                .max(BigDecimal.valueOf(floor)).max(BigDecimal.ZERO);
+        BigDecimal share = plain.multiply(BigDecimal.valueOf(multiplier));
+        if (plain.signum() > 0) {
+            share = share.max(LEAST_DISCOUNTED_FEE);
+        }
+        return (scale.isPresent() ? rounded(share, scale.getAsInt()) : share).doubleValue();
+    }
+
     /** Whether {@code amount} has no more than {@code scale} digits after the decimal point; any finite amount when the currency does not round. */
     public static boolean fits(double amount, int scale) {
         if (!Double.isFinite(amount)) {

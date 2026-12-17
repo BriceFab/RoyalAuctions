@@ -31,7 +31,9 @@ public final class ConfirmAuctionGui extends CreateFlowGui {
         }
         boolean auction = s.type() == ListingType.AUCTION;
         String currency = s.currency();
-        double fee = manager.service().listingFee(currency, s.price());
+        // read once here and kept on the session: confirming charges exactly the fee shown
+        s.feeMultiplier(manager.service().feeMultiplier(player));
+        double fee = manager.service().listingFee(currency, s.price(), s.feeMultiplier());
 
         template.applyStatic(inventory, Map.of(
                 "type", manager.t(auction ? "type.auction-plain" : "type.bin-plain"),

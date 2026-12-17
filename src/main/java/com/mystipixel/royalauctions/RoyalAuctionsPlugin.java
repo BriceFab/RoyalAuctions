@@ -157,6 +157,14 @@ public final class RoyalAuctionsPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        com.mystipixel.royalauctions.hooks.RoyalMayorsBridge mayors =
+                new com.mystipixel.royalauctions.hooks.RoyalMayorsBridge(getLogger());
+        service.feeModifier(player -> mayors.multiplier(player,
+                com.mystipixel.royalauctions.hooks.RoyalMayorsBridge.FEE_KEY));
+        if (com.mystipixel.royalauctions.hooks.RoyalMayorsBridge.installed()) {
+            getLogger().info("RoyalMayors detected: mayor perks can change listing fees, within "
+                    + config.feeMayorMin() + " to " + config.feeMayorMax() + " of the configured fee.");
+        }
         // Bukkit cancels this main-thread task on disable. No async Vault calls.
         getServer().getScheduler().runTaskTimer(this, service::retryPayments, 600L, 600L);
         this.menus = new MenuManager(this);

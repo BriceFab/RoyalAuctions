@@ -59,8 +59,16 @@ public interface AuctionHouse {
     /** The lowest price a listing may ask. */
     double minimumPrice();
 
-    /** The non-refundable fee to list at {@code price}. */
+    /** The non-refundable fee to list at {@code price}, before any seller's mayor discount. */
     double fee(String currency, double price);
+
+    /**
+     * The fee {@code seller} pays to list at {@code price} right now, a RoyalMayors perk included. Call on the
+     * main thread; {@link #sell} charges the same while the perk holds.
+     */
+    default double fee(Player seller, String currency, double price) {
+        return fee(currency, price);
+    }
 
     /** Active listings the player may hold, negative when unlimited. */
     int listingLimit(Player seller);
